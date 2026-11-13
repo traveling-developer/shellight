@@ -24,37 +24,18 @@ var (
 	errorDot   = trayicon.RGB{R: 0xff, G: 0x7a, B: 0x66}
 )
 
-// Phase states, which pick the shape and colour of a sandbox's status.
-const (
-	phaseOK    = "ok"    // settled
-	phaseBusy  = "busy"  // between phases
-	phaseError = "error" // phase Error
-)
-
-// phaseState sorts a sandbox phase into a phase state.
-func phaseState(phase string) string {
-	switch phase {
-	case "Error":
-		return phaseError
-	case "Ready", "Stopped", "Completed", "Suspended":
-		return phaseOK
-	default: // Provisioning, Starting, Stopping, Deleting, Suspending, Unknown
-		return phaseBusy
-	}
-}
-
 // dot picks the status dot: error if the gateway is unreachable or a
-// sandbox is in phase Error, busy if a sandbox is between phases, else ok.
+// sandbox failed, busy if a sandbox is between phases, else ok.
 func dot(s gateway.Status) trayicon.RGB {
 	if s.Err != nil {
 		return errorDot
 	}
 	busy := false
 	for _, sb := range s.Info.Sandboxes {
-		switch phaseState(sb.Phase) {
-		case phaseError:
+		switch sb.State {
+		case gateway.StateError:
 			return errorDot
-		case phaseBusy:
+		case gateway.StateBusy:
 			busy = true
 		}
 	}
@@ -64,11 +45,11 @@ func dot(s gateway.Status) trayicon.RGB {
 	return okDot
 }
 
-// menuShapes are the status shapes of the menu's sandbox lines by phase
-// state, for a light (false) and a dark (true) menu, in the colours of the
-// design mockups. A menu item image does not follow the menu's appearance,
-// so the menu is rebuilt when the system appearance changes.
-var menuShapes = map[bool]map[string][]byte{
+// menuShapes are the status shapes of the menu's sandbox lines by state,
+// for a light (false) and a dark (true) menu, in the colours of the design
+// mockups. A menu item image does not follow the menu's appearance, so the
+// menu is rebuilt when the system appearance changes.
+var menuShapes = map[bool]map[gateway.State][]byte{
 	false: statusShapes(
 		trayicon.RGB{R: 0x3e, G: 0x6b, B: 0x00},
 		trayicon.RGB{R: 0xb4, G: 0x56, B: 0x0b},
@@ -76,12 +57,12 @@ var menuShapes = map[bool]map[string][]byte{
 	true: statusShapes(okDot, busyDot, errorDot),
 }
 
-// statusShapes renders the status shape of each phase state.
-func statusShapes(ok, busy, bad trayicon.RGB) map[string][]byte {
-	return map[string][]byte{
-		phaseOK:    trayicon.StatusShape(trayicon.Circle, ok),
-		phaseBusy:  trayicon.StatusShape(trayicon.Ring, busy),
-		phaseError: trayicon.StatusShape(trayicon.Triangle, bad),
+// statusShapes renders the status shape of each state.
+func statusShapes(ok, busy, bad trayicon.RGB) map[gateway.State][]byte {
+	return map[gateway.State][]byte{
+		gateway.StateOK:    trayicon.StatusShape(trayicon.Circle, ok),
+		gateway.StateBusy:  trayicon.StatusShape(trayicon.Ring, busy),
+		gateway.StateError: trayicon.StatusShape(trayicon.Triangle, bad),
 	}
 }
 
@@ -158,7 +139,7 @@ func addStatus(m *application.Menu, s gateway.Status, now time.Time, dark bool, 
 	var fwds []gateway.Forward
 	for _, sb := range s.Info.Sandboxes {
 		m.Add(sb.Name + " — " + sb.Phase).
-			SetBitmap(menuShapes[dark][phaseState(sb.Phase)]).
+			SetBitmap(menuShapes[dark][sb.State]).
 			OnClick(func(*application.Context) { openSandbox(sb.Workspace, sb.Name) })
 		fwds = append(fwds, sb.Forwards...)
 	}

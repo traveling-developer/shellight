@@ -22,7 +22,8 @@
 </header>
 
 {#if sandbox.reason}
-  <p class="error-box">{sandbox.reason}</p>
+  <!-- Why it failed (error), or what holds it up (busy). -->
+  <p class={sandbox.state === "error" ? "error-box" : "note-box"}>{sandbox.reason}</p>
 {/if}
 
 <dl class="tiles">

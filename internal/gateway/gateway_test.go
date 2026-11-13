@@ -50,9 +50,9 @@ func TestFetch(t *testing.T) {
 		Version: "0.1.7",
 		Drivers: []string{"podman"},
 		Sandboxes: []Sandbox{ // sorted by workspace, then name
-			{Name: "another", Workspace: "default", Phase: "Provisioning", Created: created},
-			{Name: "ok", Workspace: "default", Phase: "Ready", Created: created, PolicyVersion: 2},
-			{Name: "broken", Workspace: "team", Phase: "Error", Created: created, PolicyVersion: 1,
+			{Name: "another", Workspace: "default", Phase: "Provisioning", State: StateBusy, Created: created},
+			{Name: "ok", Workspace: "default", Phase: "Ready", State: StateOK, Created: created, PolicyVersion: 2},
+			{Name: "broken", Workspace: "team", Phase: "Error", State: StateError, Created: created, PolicyVersion: 1,
 				Reason: "Canonical main process exited with status 3"},
 		},
 	}
@@ -136,24 +136,69 @@ func TestHistory(t *testing.T) {
 	}
 }
 
-func TestReason(t *testing.T) {
-	notReady := []types.SandboxCondition{{Type: "Ready", Status: "False", Reason: "MainProcessFailed"}}
+func TestStateOf(t *testing.T) {
+	cond := func(typ, status, reason, msg string) types.SandboxCondition {
+		return types.SandboxCondition{Type: typ, Status: status, Reason: reason, Message: msg}
+	}
+	accepted := cond("ConfigurationReady", "True", "ConfigurationAccepted", "")
+	// As gateway 0.1.7 reports a configuration it rejects.
+	rejectedMsg := "credentialed endpoint api.example.com:443\n  requires L7 inspection"
+	rejected := []types.SandboxCondition{
+		cond("Ready", "False", "ConfigurationInvalid", rejectedMsg),
+		cond("ConfigurationReady", "False", "ConfigurationInvalid", rejectedMsg),
+	}
 	tests := []struct {
-		name  string
-		phase types.SandboxPhase
-		conds []types.SandboxCondition
-		want  string
+		name       string
+		phase      types.SandboxPhase
+		conds      []types.SandboxCondition
+		state      State
+		wantReason string
 	}{
-		{"not in error", types.SandboxProvisioning, notReady, ""},
-		{"reason without message", types.SandboxError, notReady, "MainProcessFailed"},
-		{"all conditions true", types.SandboxError, []types.SandboxCondition{{Type: "Ready", Status: "True"}}, ""},
-		{"no conditions", types.SandboxError, nil, ""},
+		{"error with message", types.SandboxError,
+			[]types.SandboxCondition{accepted, cond("Ready", "False", "MainProcessFailed", "Canonical main process exited with status 3")},
+			StateError, "Canonical main process exited with status 3"},
+		{"error without message", types.SandboxError,
+			[]types.SandboxCondition{cond("Ready", "False", "MainProcessFailed", "")},
+			StateError, "MainProcessFailed"},
+		{"error, all conditions true", types.SandboxError, []types.SandboxCondition{accepted}, StateError, ""},
+		{"error without conditions", types.SandboxError, nil, StateError, ""},
+		{"rejected configuration", types.SandboxProvisioning, rejected,
+			StateError, "credentialed endpoint api.example.com:443 requires L7 inspection"},
+		// As the test gateway reports a stopped sandbox, started again with a
+		// configuration it now rejects.
+		{"rejected configuration while starting", types.SandboxStarting,
+			[]types.SandboxCondition{
+				cond("Ready", "False", "SupervisorNotConnected", "Backend ready; waiting for supervisor session"),
+				cond("ConfigurationReady", "False", "ConfigurationInvalid", rejectedMsg),
+			},
+			StateError, "credentialed endpoint api.example.com:443 requires L7 inspection"},
+		{"rejected configuration, only Ready", types.SandboxProvisioning, rejected[:1],
+			StateError, "credentialed endpoint api.example.com:443 requires L7 inspection"},
+		{"configuration not yet checked", types.SandboxProvisioning,
+			[]types.SandboxCondition{cond("ConfigurationReady", "False", "ConfigurationPending",
+				"Waiting for effective configuration validation before workload activation")},
+			StateBusy, "Waiting for effective configuration validation before workload activation"},
+		{"crash loop", types.SandboxStarting,
+			[]types.SandboxCondition{accepted, cond("Ready", "False", "MainProcessRestartBackoff",
+				"Canonical main process exited; restart 3 scheduled in 40 seconds")},
+			StateBusy, "Canonical main process exited; restart 3 scheduled in 40 seconds"},
+		{"busy, condition without message", types.SandboxProvisioning,
+			[]types.SandboxCondition{cond("Ready", "False", "DependenciesNotReady", "")},
+			StateBusy, ""},
+		{"busy without conditions", types.SandboxStopping, nil, StateBusy, ""},
+		{"unknown phase", types.SandboxUnknown, nil, StateBusy, ""},
+		{"ready ignores conditions", types.SandboxReady,
+			[]types.SandboxCondition{cond("Ready", "False", "Whatever", "not shown")},
+			StateOK, ""},
+		{"stopped", types.SandboxStopped, nil, StateOK, ""},
+		{"completed", types.SandboxCompleted, nil, StateOK, ""},
+		{"suspended", types.SandboxSuspended, nil, StateOK, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := &types.Sandbox{Status: types.SandboxStatus{Phase: tt.phase, Conditions: tt.conds}}
-			if got := reason(s); got != tt.want {
-				t.Errorf("reason = %q, want %q", got, tt.want)
+			state, reason := stateOf(types.SandboxStatus{Phase: tt.phase, Conditions: tt.conds})
+			if state != tt.state || reason != tt.wantReason {
+				t.Errorf("stateOf = %q, %q; want %q, %q", state, reason, tt.state, tt.wantReason)
 			}
 		})
 	}

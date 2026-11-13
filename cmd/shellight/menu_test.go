@@ -12,10 +12,10 @@ import (
 	"github.com/traveling-developer/shellight/internal/trayicon"
 )
 
-func status(phases ...string) gateway.Status {
+func status(states ...gateway.State) gateway.Status {
 	s := gateway.Status{Name: "gw"}
-	for _, p := range phases {
-		s.Info.Sandboxes = append(s.Info.Sandboxes, gateway.Sandbox{Name: p, Phase: p})
+	for _, st := range states {
+		s.Info.Sandboxes = append(s.Info.Sandboxes, gateway.Sandbox{Name: string(st), State: st})
 	}
 	return s
 }
@@ -28,10 +28,9 @@ func TestDot(t *testing.T) {
 	}{
 		{"unreachable", gateway.Status{Name: "gw", Err: errors.New("down")}, errorDot},
 		{"no sandboxes", status(), okDot},
-		{"all settled", status("Ready", "Stopped", "Completed", "Suspended"), okDot},
-		{"one between phases", status("Ready", "Provisioning"), busyDot},
-		{"unknown phase", status("Unknown"), busyDot},
-		{"error wins", status("Provisioning", "Error"), errorDot},
+		{"all settled", status(gateway.StateOK, gateway.StateOK), okDot},
+		{"one between phases", status(gateway.StateOK, gateway.StateBusy), busyDot},
+		{"error wins", status(gateway.StateBusy, gateway.StateError, gateway.StateOK), errorDot},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -63,13 +62,13 @@ func TestAddStatus(t *testing.T) {
 		Version: "0.1.7",
 		Drivers: []string{"podman"},
 		Sandboxes: []gateway.Sandbox{
-			{Name: "probe", Workspace: "default", Phase: "Error", PolicyVersion: 1,
+			{Name: "probe", Workspace: "default", Phase: "Error", State: gateway.StateError, PolicyVersion: 1,
 				Reason: "Canonical main process exited with status 3"},
-			{Name: "web", Workspace: "default", Phase: "Ready", Forwards: []gateway.Forward{
+			{Name: "web", Workspace: "default", Phase: "Ready", State: gateway.StateOK, Forwards: []gateway.Forward{
 				{Workspace: "default", Sandbox: "web", Bind: "127.0.0.1", Port: 8080},
 				{Workspace: "default", Sandbox: "web", Bind: "192.168.1.20", Port: 9000},
 			}},
-			{Name: "api", Workspace: "team", Phase: "Provisioning", Forwards: []gateway.Forward{
+			{Name: "api", Workspace: "team", Phase: "Provisioning", State: gateway.StateBusy, Forwards: []gateway.Forward{
 				{Workspace: "team", Sandbox: "api", Bind: "::", Port: 3000},
 			}},
 		},
@@ -92,7 +91,7 @@ func TestAddStatus(t *testing.T) {
 
 func TestAddStatusNoForwards(t *testing.T) {
 	s := gateway.Status{Name: "gw", AuthMode: "plaintext", Info: gateway.Info{
-		Sandboxes: []gateway.Sandbox{{Name: "web", Workspace: "default", Phase: "Ready"}},
+		Sandboxes: []gateway.Sandbox{{Name: "web", Workspace: "default", Phase: "Ready", State: gateway.StateOK}},
 	}}
 	m := application.NewMenu()
 	addStatus(m, s, time.Now(), false, noOpen)
@@ -133,7 +132,7 @@ func TestAddStatusError(t *testing.T) {
 
 func TestAddStatusForwardError(t *testing.T) {
 	s := gateway.Status{Name: "gw", AuthMode: "mtls", Info: gateway.Info{
-		Sandboxes: []gateway.Sandbox{{Name: "web", Workspace: "default", Phase: "Ready"}},
+		Sandboxes: []gateway.Sandbox{{Name: "web", Workspace: "default", Phase: "Ready", State: gateway.StateOK}},
 	}, ForwardErr: errors.New("openshell forward list: exit status 1")}
 	m := application.NewMenu()
 	addStatus(m, s, time.Now(), false, noOpen)

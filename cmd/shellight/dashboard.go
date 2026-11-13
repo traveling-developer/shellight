@@ -55,7 +55,7 @@ type DashboardSandbox struct {
 	Workspace     string             `json:"workspace"`
 	Phase         string             `json:"phase"`
 	State         string             `json:"state"`   // ok, busy or error: its status shape
-	Reason        string             `json:"reason"`  // why it is in phase Error, else empty
+	Reason        string             `json:"reason"`  // why it failed (error) or what holds it up (busy), else empty
 	Created       string             `json:"created"` // e.g. "Today, 09:12"
 	PolicyVersion uint32             `json:"policyVersion"`
 	Forwards      []DashboardForward `json:"forwards"` // running ones, sorted by port
@@ -101,7 +101,7 @@ func dashboardSandbox(sb gateway.Sandbox, now time.Time) DashboardSandbox {
 		Name:          sb.Name,
 		Workspace:     sb.Workspace,
 		Phase:         sb.Phase,
-		State:         phaseState(sb.Phase),
+		State:         string(sb.State),
 		Reason:        sb.Reason,
 		Created:       createdLabel(sb.Created, now),
 		PolicyVersion: sb.PolicyVersion,

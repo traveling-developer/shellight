@@ -17,7 +17,7 @@
   /* Red-tinted box for errors */
   --error-box-bg: #fdf3f1;
   --error-box-text: #b12a19;
-  /* Phase states */
+  /* Sandbox states */
   --ok: #3e6b00;
   --busy: #b4560b;
   --error: #c4321f;
@@ -58,8 +58,10 @@ body {
   height: 100%;
 }
 
-/* Red-tinted box for an error text; the text can be selected and copied. */
-.error-box {
+/* Box for a sandbox's reason, red-tinted for an error text; the text can be
+   selected and copied. */
+.error-box,
+.note-box {
   margin: 0;
   padding: 10px 14px;
   border-radius: 10px;
@@ -68,4 +70,11 @@ body {
   overflow-wrap: anywhere;
   user-select: text;
   -webkit-user-select: text;
+}
+
+/* Neutral box in the shape of the error box, e.g. for what holds up a
+   sandbox between phases. */
+.note-box {
+  background: var(--sidebar-bg);
+  color: var(--text-subtitle);
 }

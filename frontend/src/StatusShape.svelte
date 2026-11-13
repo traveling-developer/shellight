@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A sandbox's phase state as shape and colour: filled circle = ok,
+  // A sandbox's state as shape and colour: filled circle = ok,
   // dashed ring = busy, triangle = error.
   let { state }: { state: string } = $props();
 </script>

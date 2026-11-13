@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	v1 "github.com/NVIDIA/OpenShell/sdk/go/openshell/v1"
@@ -55,10 +56,14 @@ type Info struct {
 
 // Sandbox is one sandbox of any workspace.
 type Sandbox struct {
-	Name          string
-	Workspace     string
-	Phase         string // Provisioning, Ready, Error, ...
-	Reason        string // why the sandbox is in phase Error, else empty
+	Name      string
+	Workspace string
+	Phase     string // as the gateway sends it: Provisioning, Ready, Error, ...
+	State     State
+	// Reason says why the sandbox failed if State is StateError, or what
+	// holds it up if State is StateBusy; it may be empty then. Always empty
+	// if State is StateOK.
+	Reason        string
 	Created       time.Time
 	PolicyVersion uint32
 	Forwards      []Forward        // running ones, sorted by port
@@ -236,11 +241,13 @@ func fetch(ctx context.Context, sdk v1.ClientInterface) (Info, error) {
 		info.Drivers = append(info.Drivers, d.Name)
 	}
 	for _, s := range sbs {
+		state, reason := stateOf(s.Status)
 		info.Sandboxes = append(info.Sandboxes, Sandbox{
 			Name:          s.Name,
 			Workspace:     s.Workspace,
 			Phase:         string(s.Status.Phase),
-			Reason:        reason(s),
+			State:         state,
+			Reason:        reason,
 			Created:       s.CreatedAt,
 			PolicyVersion: s.Status.CurrentPolicyVersion,
 		})
@@ -251,20 +258,57 @@ func fetch(ctx context.Context, sdk v1.ClientInterface) (Info, error) {
 	return info, nil
 }
 
-// reason returns why a sandbox is in phase Error: the message (else the
-// reason) of the first condition that is not "True".
-func reason(s *v1.Sandbox) string {
-	if s.Status.Phase != v1.SandboxError {
-		return ""
-	}
-	for _, c := range s.Status.Conditions {
-		if c.Status == "True" {
-			continue
+// State sorts a sandbox into what picks the shape and colour of its
+// status.
+type State string
+
+const (
+	StateOK    State = "ok"    // settled
+	StateBusy  State = "busy"  // between phases
+	StateError State = "error" // failed: phase Error or a rejected configuration
+)
+
+// stateOf derives the state of a sandbox and its reason from its phase and
+// conditions. Gateway 0.1.7 keeps a sandbox whose configuration it rejects
+// in phase Provisioning (Starting after a start), with condition
+// ConfigurationReady (older gateways: Ready) False for reason
+// ConfigurationInvalid; like openshell term, shellight looks for both. A
+// running sandbox keeps its last good configuration and stays Ready.
+func stateOf(st v1.SandboxStatus) (State, string) {
+	switch st.Phase {
+	case v1.SandboxError:
+		if c := firstNotTrue(st.Conditions); c != nil {
+			return StateError, cmp.Or(oneLine(c.Message), c.Reason)
 		}
-		if c.Message != "" {
-			return c.Message
-		}
-		return c.Reason
+		return StateError, ""
+	case v1.SandboxReady, v1.SandboxStopped, v1.SandboxCompleted, v1.SandboxSuspended:
+		return StateOK, ""
 	}
-	return ""
+	// Provisioning, Starting, Stopping, Deleting, Suspending, Unknown
+	for _, c := range st.Conditions {
+		if (c.Type == "ConfigurationReady" || c.Type == "Ready") &&
+			c.Status == "False" && c.Reason == "ConfigurationInvalid" {
+			return StateError, cmp.Or(oneLine(c.Message), c.Reason)
+		}
+	}
+	if c := firstNotTrue(st.Conditions); c != nil {
+		return StateBusy, oneLine(c.Message)
+	}
+	return StateBusy, ""
+}
+
+// firstNotTrue returns the first condition whose status is not "True", or
+// nil.
+func firstNotTrue(conds []v1.SandboxCondition) *v1.SandboxCondition {
+	for i := range conds {
+		if conds[i].Status != "True" {
+			return &conds[i]
+		}
+	}
+	return nil
+}
+
+// oneLine joins the words of a condition message with single spaces.
+func oneLine(msg string) string {
+	return strings.Join(strings.Fields(msg), " ")
 }
