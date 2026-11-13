@@ -3,10 +3,16 @@
   import type { DashboardSandbox } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
   import StatusShape from "./StatusShape.svelte";
 
-  // forwardErr is set if listing the port forwards failed.
-  let { sandbox, forwardErr }: { sandbox: DashboardSandbox; forwardErr: string } = $props();
+  // forwardErr is set if listing the port forwards failed, proposalErr if
+  // reading the policy proposals failed.
+  let {
+    sandbox,
+    forwardErr,
+    proposalErr,
+  }: { sandbox: DashboardSandbox; forwardErr: string; proposalErr: string } = $props();
 
   const forwards = $derived(sandbox.forwards ?? []);
+  const proposals = $derived(sandbox.proposals ?? []);
 
   function open(url: string) {
     Browser.OpenURL(url).catch((err) => console.error(`open ${url}:`, err));
@@ -39,9 +45,40 @@
 
 <section>
   <h2>
+    Policy proposals
+    {#if !proposalErr}
+      <span class="count">{proposals.length > 0 ? `${proposals.length} pending` : "none pending"}</span>
+    {/if}
+  </h2>
+  {#if proposalErr}
+    <p class="error-box">{proposalErr}</p>
+  {:else if proposals.length > 0}
+    <ul class="framed">
+      {#each proposals as p (p.id)}
+        <li class="proposal">
+          {#each p.endpoints ?? [] as ep (ep)}
+            <span class="endpoint">{ep}</span>
+          {/each}
+          {#if p.binary}
+            <span class="binary">{p.binary}</span>
+          {/if}
+          {#if p.securityNotes}
+            <span class="notes">⚠ {p.securityNotes}</span>
+          {/if}
+          {#if p.applicationError}
+            <span class="app-error">Cannot be applied: {p.applicationError}</span>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</section>
+
+<section>
+  <h2>
     Port forwards
     {#if !forwardErr && forwards.length === 0}
-      <span class="none">none</span>
+      <span class="count">none</span>
     {/if}
   </h2>
   {#if forwardErr}
@@ -121,7 +158,7 @@
     font-weight: 700;
   }
 
-  .none {
+  .count {
     font-size: 13px;
     font-weight: 400;
     color: var(--text-secondary);
@@ -166,5 +203,38 @@
 
   .target {
     color: var(--text-secondary);
+  }
+
+  /* One line each; endpoint, binary and the notes can be copied. */
+  .framed li.proposal {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .endpoint {
+    font: 600 13px "SF Mono", ui-monospace, monospace;
+  }
+
+  .binary {
+    font: 12px "SF Mono", ui-monospace, monospace;
+    color: var(--text-secondary);
+  }
+
+  .notes,
+  .app-error {
+    margin-top: 2px;
+    font-size: 12px;
+  }
+
+  .notes {
+    color: var(--warning);
+  }
+
+  .app-error {
+    color: var(--error-box-text);
   }
 </style>

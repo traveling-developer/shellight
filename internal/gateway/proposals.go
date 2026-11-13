@@ -7,6 +7,8 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"strings"
+	"time"
 
 	v1 "github.com/NVIDIA/OpenShell/sdk/go/openshell/v1"
 )
@@ -20,6 +22,13 @@ type PolicyProposal struct {
 	// Supersedes is the ID of the chunk this refined chunk replaces, else
 	// empty.
 	Supersedes string
+	Created    time.Time
+	// SecurityNotes are the gateway's security concerns about the proposed
+	// rule, else empty.
+	SecurityNotes string
+	// ApplicationError is why the gateway cannot apply the proposed rule,
+	// else empty.
+	ApplicationError string
 }
 
 // attachProposals reads the pending policy proposals of each sandbox. If
@@ -52,12 +61,20 @@ func fetchProposals(ctx context.Context, sdk v1.ClientInterface, workspace, name
 	return proposals(draft.Chunks), nil
 }
 
-// proposals turns chunks into proposals, sorted by ID so that a poll round
-// with the same chunks compares equal.
+// proposals turns chunks into proposals, newest first; chunks created at
+// the same time are sorted by ID, so that a poll round with the same chunks
+// compares equal.
 func proposals(chunks []v1.PolicyChunk) []PolicyProposal {
 	var props []PolicyProposal
 	for _, c := range chunks {
-		prop := PolicyProposal{ID: c.ID, Binary: c.Binary, Supersedes: c.SupersedesChunkID}
+		prop := PolicyProposal{
+			ID:               c.ID,
+			Binary:           c.Binary,
+			Supersedes:       c.SupersedesChunkID,
+			Created:          c.CreatedAt,
+			SecurityNotes:    strings.TrimSpace(c.SecurityNotes),
+			ApplicationError: strings.TrimSpace(c.ApplicationError),
+		}
 		if c.ProposedRule != nil {
 			for _, ep := range c.ProposedRule.Endpoints {
 				for _, p := range ep.Ports {
@@ -67,6 +84,8 @@ func proposals(chunks []v1.PolicyChunk) []PolicyProposal {
 		}
 		props = append(props, prop)
 	}
-	slices.SortFunc(props, func(a, b PolicyProposal) int { return cmp.Compare(a.ID, b.ID) })
+	slices.SortFunc(props, func(a, b PolicyProposal) int {
+		return cmp.Or(b.Created.Compare(a.Created), cmp.Compare(a.ID, b.ID))
+	})
 	return props
 }

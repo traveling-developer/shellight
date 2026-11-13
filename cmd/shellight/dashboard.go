@@ -41,6 +41,9 @@ type DashboardStatus struct {
 	// ForwardErr is set if listing the port forwards failed; then no
 	// sandbox has forwards.
 	ForwardErr string `json:"forwardErr"`
+	// ProposalErr is set if reading the policy proposals failed; then no
+	// sandbox has proposals.
+	ProposalErr string `json:"proposalErr"`
 }
 
 // DashboardWorkspace is a workspace with its sandboxes, sorted by name.
@@ -59,6 +62,17 @@ type DashboardSandbox struct {
 	Created       string             `json:"created"` // e.g. "Today, 09:12"
 	PolicyVersion uint32             `json:"policyVersion"`
 	Forwards      []DashboardForward `json:"forwards"` // running ones, sorted by port
+	// Proposals are the pending policy proposals, newest first.
+	Proposals []DashboardProposal `json:"proposals"`
+}
+
+// DashboardProposal is a pending policy proposal of a sandbox.
+type DashboardProposal struct {
+	ID               string   `json:"id"`
+	Endpoints        []string `json:"endpoints"` // host:port
+	Binary           string   `json:"binary"`
+	SecurityNotes    string   `json:"securityNotes"`    // empty if none
+	ApplicationError string   `json:"applicationError"` // why the gateway cannot apply it, else empty
 }
 
 // DashboardForward is a running port forward to a sandbox. The CLI
@@ -86,6 +100,9 @@ func dashboardStatus(s *gateway.Status, now time.Time) DashboardStatus {
 	if s.ForwardErr != nil {
 		ds.ForwardErr = s.ForwardErr.Error()
 	}
+	if s.ProposalErr != nil {
+		ds.ProposalErr = s.ProposalErr.Error()
+	}
 	for _, sb := range s.Info.Sandboxes { // sorted by workspace, then name
 		if n := len(ds.Workspaces); n == 0 || ds.Workspaces[n-1].Name != sb.Workspace {
 			ds.Workspaces = append(ds.Workspaces, DashboardWorkspace{Name: sb.Workspace})
@@ -109,6 +126,15 @@ func dashboardSandbox(sb gateway.Sandbox, now time.Time) DashboardSandbox {
 	for _, f := range sb.Forwards {
 		hostPort, url := forwardTarget(f)
 		d.Forwards = append(d.Forwards, DashboardForward{HostPort: hostPort, URL: url, Port: f.Port})
+	}
+	for _, p := range sb.Proposals {
+		d.Proposals = append(d.Proposals, DashboardProposal{
+			ID:               p.ID,
+			Endpoints:        p.Endpoints,
+			Binary:           p.Binary,
+			SecurityNotes:    p.SecurityNotes,
+			ApplicationError: p.ApplicationError,
+		})
 	}
 	return d
 }

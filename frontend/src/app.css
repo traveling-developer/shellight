@@ -21,6 +21,8 @@
   --ok: #3e6b00;
   --busy: #b4560b;
   --error: #c4321f;
+  /* Warning text, e.g. a policy proposal's security notes */
+  --warning: #b4560b;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -40,6 +42,7 @@
     --ok: #b8e62a;
     --busy: #f2b84b;
     --error: #ff7a66;
+    --warning: #f2b84b;
   }
 }
 

@@ -83,6 +83,9 @@
                   <StatusShape state={sb.state} />
                   <span class="name">{sb.name}</span>
                   <span class="phase" class:error={sb.state === "error"}>{sb.phase}</span>
+                  {#if sb.proposals?.length}
+                    <span class="badge" title="Pending policy proposals">{sb.proposals.length}</span>
+                  {/if}
                 </button>
               </li>
             {/each}
@@ -114,7 +117,11 @@
         <p class="error-box">{status.detail}</p>
       {/if}
     {:else if selectedSandbox}
-      <SandboxDetails sandbox={selectedSandbox} forwardErr={status?.forwardErr ?? ""} />
+      <SandboxDetails
+        sandbox={selectedSandbox}
+        forwardErr={status?.forwardErr ?? ""}
+        proposalErr={status?.proposalErr ?? ""}
+      />
     {:else if status}
       <!-- Like the empty detail pane of Mail or Notes, also when the
            sidebar is empty. -->
@@ -210,6 +217,17 @@
 
   .empty {
     margin: 6px 8px;
+  }
+
+  /* Pending policy proposals, chartreuse in both themes. */
+  .badge {
+    flex: none;
+    padding: 1px 7px;
+    border-radius: 9px;
+    background: #b8e62a;
+    color: #161a12;
+    font-size: 11px;
+    font-weight: 700;
   }
 
   .content {

@@ -67,7 +67,7 @@ type Sandbox struct {
 	Created       time.Time
 	PolicyVersion uint32
 	Forwards      []Forward        // running ones, sorted by port
-	Proposals     []PolicyProposal // pending ones, sorted by ID
+	Proposals     []PolicyProposal // pending ones, newest first
 }
 
 // Poll fetches from the active gateway of the openshell CLI every 5 s

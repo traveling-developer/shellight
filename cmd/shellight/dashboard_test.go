@@ -11,13 +11,20 @@ import (
 
 func TestDashboardStatus(t *testing.T) {
 	now := time.Date(2026, 11, 11, 10, 0, 0, 0, time.Local)
-	reachable := gateway.Status{Name: "gw", ForwardErr: errors.New("openshell forward list: exit status 1"), Info: gateway.Info{
+	reachable := gateway.Status{Name: "gw", ForwardErr: errors.New("openshell forward list: exit status 1"),
+		ProposalErr: errors.New("policy draft of default/b: unavailable"), Info: gateway.Info{
 		Version: "0.1.7",
 		Drivers: []string{"podman"},
 		Sandboxes: []gateway.Sandbox{ // sorted by workspace, then name
 			{Name: "a", Workspace: "default", Phase: "Ready", State: gateway.StateOK, PolicyVersion: 7,
 				Created:  time.Date(2026, 11, 11, 9, 12, 0, 0, time.Local),
-				Forwards: []gateway.Forward{{Bind: "127.0.0.1", Port: 5173}}},
+				Forwards: []gateway.Forward{{Bind: "127.0.0.1", Port: 5173}},
+				Proposals: []gateway.PolicyProposal{
+					{ID: "c2", Endpoints: []string{"pypi.org:443"}, Binary: "/usr/bin/python3", Supersedes: "c0",
+						Created:       time.Date(2026, 11, 11, 9, 30, 0, 0, time.Local),
+						SecurityNotes: "Destination is a package registry.", ApplicationError: "policy version changed"},
+					{ID: "c1", Endpoints: []string{"ports.ubuntu.com:80"}, Binary: "/usr/lib/apt/methods/http"},
+				}},
 			{Name: "b", Workspace: "default", Phase: "Starting", State: gateway.StateBusy, PolicyVersion: 1,
 				Reason:  "Canonical main process exited; restart 3 scheduled in 40 seconds",
 				Created: time.Date(2026, 11, 3, 9, 12, 0, 0, time.Local)},
@@ -44,12 +51,18 @@ func TestDashboardStatus(t *testing.T) {
 		{"no sandboxes", &gateway.Status{Name: "gw", Info: gateway.Info{Version: "0.1.7", Drivers: []string{"podman"}}},
 			DashboardStatus{Gateway: "Gateway: gw · 0.1.7 · podman", Workspaces: []DashboardWorkspace{}}},
 		{"grouped by workspace", &reachable, DashboardStatus{
-			Gateway:    "Gateway: gw · 0.1.7 · podman",
-			ForwardErr: "openshell forward list: exit status 1",
+			Gateway:     "Gateway: gw · 0.1.7 · podman",
+			ForwardErr:  "openshell forward list: exit status 1",
+			ProposalErr: "policy draft of default/b: unavailable",
 			Workspaces: []DashboardWorkspace{
 				{Name: "default", Sandboxes: []DashboardSandbox{
 					{Name: "a", Workspace: "default", Phase: "Ready", State: "ok", Created: "Today, 09:12", PolicyVersion: 7,
-						Forwards: []DashboardForward{{HostPort: "localhost:5173", URL: "http://localhost:5173", Port: 5173}}},
+						Forwards: []DashboardForward{{HostPort: "localhost:5173", URL: "http://localhost:5173", Port: 5173}},
+						Proposals: []DashboardProposal{
+							{ID: "c2", Endpoints: []string{"pypi.org:443"}, Binary: "/usr/bin/python3",
+								SecurityNotes: "Destination is a package registry.", ApplicationError: "policy version changed"},
+							{ID: "c1", Endpoints: []string{"ports.ubuntu.com:80"}, Binary: "/usr/lib/apt/methods/http"},
+						}},
 					{Name: "b", Workspace: "default", Phase: "Starting", State: "busy", Created: "3 Nov, 09:12", PolicyVersion: 1,
 						Reason: "Canonical main process exited; restart 3 scheduled in 40 seconds"},
 				}},

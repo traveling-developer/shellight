@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"testing"
+	"time"
 
 	v1 "github.com/NVIDIA/OpenShell/sdk/go/openshell/v1"
 	"github.com/NVIDIA/OpenShell/sdk/go/openshell/v1/fake"
@@ -61,22 +62,34 @@ func chunk(id, status, host string, port uint32, binary string) v1.PolicyChunk {
 }
 
 func TestProposals(t *testing.T) {
+	t0 := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
+	at := func(c v1.PolicyChunk, d time.Duration) v1.PolicyChunk {
+		c.CreatedAt = t0.Add(d)
+		return c
+	}
 	multi := chunk("b", "pending", "", 0, "/usr/bin/node")
 	multi.ProposedRule.Endpoints = []v1.PolicyNetworkEndpoint{
 		{Host: "api.example.com", Ports: []uint32{443, 8443}},
 		{Host: "::1", Ports: []uint32{80}},
 	}
+	noted := chunk("e", "pending", "pypi.org", 443, "/usr/bin/python3")
+	noted.SecurityNotes = " Destination is a package registry.\n"
+	noted.ApplicationError = "\tpolicy version changed "
 	got := proposals([]v1.PolicyChunk{
-		chunk("c", "pending", "ports.ubuntu.com", 80, "/usr/lib/apt/methods/http"),
-		multi,
-		{ID: "a", Status: "pending", Binary: "/bin/true"}, // no proposed rule
-		{ID: "d", Status: "pending", Binary: "/bin/true", SupersedesChunkID: "a0"},
+		at(chunk("c", "pending", "ports.ubuntu.com", 80, "/usr/lib/apt/methods/http"), time.Minute),
+		at(multi, 2*time.Minute),
+		at(v1.PolicyChunk{ID: "a", Status: "pending", Binary: "/bin/true"}, 0), // no proposed rule
+		at(v1.PolicyChunk{ID: "d", Status: "pending", Binary: "/bin/true", SupersedesChunkID: "a0"}, time.Minute),
+		at(noted, 3*time.Minute),
 	})
-	want := []PolicyProposal{ // sorted by ID
-		{ID: "a", Binary: "/bin/true"},
-		{ID: "b", Endpoints: []string{"api.example.com:443", "api.example.com:8443", "[::1]:80"}, Binary: "/usr/bin/node"},
-		{ID: "c", Endpoints: []string{"ports.ubuntu.com:80"}, Binary: "/usr/lib/apt/methods/http"},
-		{ID: "d", Binary: "/bin/true", Supersedes: "a0"},
+	want := []PolicyProposal{ // newest first, then by ID
+		{ID: "e", Endpoints: []string{"pypi.org:443"}, Binary: "/usr/bin/python3", Created: t0.Add(3 * time.Minute),
+			SecurityNotes: "Destination is a package registry.", ApplicationError: "policy version changed"},
+		{ID: "b", Endpoints: []string{"api.example.com:443", "api.example.com:8443", "[::1]:80"}, Binary: "/usr/bin/node",
+			Created: t0.Add(2 * time.Minute)},
+		{ID: "c", Endpoints: []string{"ports.ubuntu.com:80"}, Binary: "/usr/lib/apt/methods/http", Created: t0.Add(time.Minute)},
+		{ID: "d", Binary: "/bin/true", Supersedes: "a0", Created: t0.Add(time.Minute)},
+		{ID: "a", Binary: "/bin/true", Created: t0},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("proposals =\n%+v\nwant\n%+v", got, want)
