@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"testing"
 	"time"
 
@@ -290,8 +289,8 @@ func TestPollErrors(t *testing.T) {
 //	SHELLIGHT_LIVE=1 go test ./internal/gateway -run Live -v
 func TestLive(t *testing.T) {
 	s := livePoll(t, "test-gateway", "shellight-test", "mtls")
-	if !hasProposal(s.Info.Sandboxes, "fwtest", "ports.ubuntu.com:80") {
-		t.Error("sandbox fwtest has no pending policy proposal for ports.ubuntu.com:80")
+	if _, _, ok := liveProposal(s); !ok {
+		t.Error("no sandbox has a pending policy proposal with a review token; run scripts/test-gateway.sh propose")
 	}
 }
 
@@ -332,18 +331,15 @@ func livePoll(t *testing.T, dir, name, authMode string) Status {
 	return s
 }
 
-// hasProposal reports whether the sandbox named sandbox has a policy
-// proposal for endpoint.
-func hasProposal(sbs []Sandbox, sandbox, endpoint string) bool {
-	for _, sb := range sbs {
-		if sb.Name != sandbox {
-			continue
-		}
+// liveProposal returns a pending policy proposal that has a review token,
+// and its sandbox.
+func liveProposal(s Status) (Sandbox, PolicyProposal, bool) {
+	for _, sb := range s.Info.Sandboxes {
 		for _, p := range sb.Proposals {
-			if slices.Contains(p.Endpoints, endpoint) {
-				return true
+			if p.ReviewToken != "" {
+				return sb, p, true
 			}
 		}
 	}
-	return false
+	return Sandbox{}, PolicyProposal{}, false
 }

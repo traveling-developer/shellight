@@ -72,9 +72,10 @@ type Sandbox struct {
 
 // Poll fetches from the active gateway of the openshell CLI every 5 s
 // until ctx is done; after quickRetries failed rounds in a row it backs off
-// to 30 s. It passes the first result and every change to update, so an
-// open menu is not rebuilt for nothing.
-func Poll(ctx context.Context, update func(Status)) {
+// to 30 s. A value on kick starts the next round at once, e.g. after an
+// action changed what the gateway shows. Poll passes the first result and
+// every change to update, so an open menu is not rebuilt for nothing.
+func Poll(ctx context.Context, kick <-chan struct{}, update func(Status)) {
 	var last *Status
 	var h history
 	for {
@@ -87,6 +88,7 @@ func Poll(ctx context.Context, update func(Status)) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-kick:
 		case <-time.After(wait):
 		}
 	}
@@ -147,15 +149,9 @@ func poll(ctx context.Context) Status {
 		return Status{Err: err}
 	}
 	s := Status{Name: cfg.Name, Endpoint: cfg.Endpoint, AuthMode: string(cfg.AuthMode)}
-	conf, err := clientConfig(cfg)
+	sdk, err := connect(cfg)
 	if err != nil {
 		s.Err = err
-		return s
-	}
-	// The connection opens on the first call.
-	sdk, err := v1.NewClient(conf)
-	if err != nil {
-		s.Err = fmt.Errorf("gateway %q: %w", cfg.Name, err)
 		return s
 	}
 	defer sdk.Close()
@@ -191,6 +187,20 @@ func loadConfig() (*sdkgw.Config, error) {
 		return nil, fmt.Errorf("gateway config: %w", err)
 	}
 	return cfg, nil
+}
+
+// connect returns a client of the gateway in cfg; the connection opens on
+// the first call. Close the client after use.
+func connect(cfg *sdkgw.Config) (v1.ClientInterface, error) {
+	conf, err := clientConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
+	sdk, err := v1.NewClient(conf)
+	if err != nil {
+		return nil, fmt.Errorf("gateway %q: %w", cfg.Name, err)
+	}
+	return sdk, nil
 }
 
 // UnsupportedAuthModeError says that the active gateway uses an auth mode

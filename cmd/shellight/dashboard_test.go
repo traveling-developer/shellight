@@ -2,9 +2,12 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
+
+	v1 "github.com/NVIDIA/OpenShell/sdk/go/openshell/v1"
 
 	"github.com/traveling-developer/shellight/internal/gateway"
 )
@@ -13,26 +16,26 @@ func TestDashboardStatus(t *testing.T) {
 	now := time.Date(2026, 11, 11, 10, 0, 0, 0, time.Local)
 	reachable := gateway.Status{Name: "gw", ForwardErr: errors.New("openshell forward list: exit status 1"),
 		ProposalErr: errors.New("policy draft of default/b: unavailable"), Info: gateway.Info{
-		Version: "0.1.7",
-		Drivers: []string{"podman"},
-		Sandboxes: []gateway.Sandbox{ // sorted by workspace, then name
-			{Name: "a", Workspace: "default", Phase: "Ready", State: gateway.StateOK, PolicyVersion: 7,
-				Created:  time.Date(2026, 11, 11, 9, 12, 0, 0, time.Local),
-				Forwards: []gateway.Forward{{Bind: "127.0.0.1", Port: 5173}},
-				Proposals: []gateway.PolicyProposal{
-					{ID: "c2", Endpoints: []string{"pypi.org:443"}, Binary: "/usr/bin/python3", Supersedes: "c0",
-						Created:       time.Date(2026, 11, 11, 9, 30, 0, 0, time.Local),
-						SecurityNotes: "Destination is a package registry.", ApplicationError: "policy version changed"},
-					{ID: "c1", Endpoints: []string{"ports.ubuntu.com:80"}, Binary: "/usr/lib/apt/methods/http"},
-				}},
-			{Name: "b", Workspace: "default", Phase: "Starting", State: gateway.StateBusy, PolicyVersion: 1,
-				Reason:  "Canonical main process exited; restart 3 scheduled in 40 seconds",
-				Created: time.Date(2026, 11, 3, 9, 12, 0, 0, time.Local)},
-			{Name: "c", Workspace: "team", Phase: "Provisioning", State: gateway.StateError, PolicyVersion: 2,
-				Reason:  "credentialed endpoint api.example.com:443 requires L7 inspection",
-				Created: time.Date(2026, 11, 10, 18, 40, 0, 0, time.Local)},
-		},
-	}}
+			Version: "0.1.7",
+			Drivers: []string{"podman"},
+			Sandboxes: []gateway.Sandbox{ // sorted by workspace, then name
+				{Name: "a", Workspace: "default", Phase: "Ready", State: gateway.StateOK, PolicyVersion: 7,
+					Created:  time.Date(2026, 11, 11, 9, 12, 0, 0, time.Local),
+					Forwards: []gateway.Forward{{Bind: "127.0.0.1", Port: 5173}},
+					Proposals: []gateway.PolicyProposal{
+						{ID: "c2", Endpoints: []string{"pypi.org:443"}, Binary: "/usr/bin/python3", Supersedes: "c0",
+							Created:       time.Date(2026, 11, 11, 9, 30, 0, 0, time.Local),
+							SecurityNotes: "Destination is a package registry.", ApplicationError: "policy version changed"},
+						{ID: "c1", Endpoints: []string{"ports.ubuntu.com:80"}, Binary: "/usr/lib/apt/methods/http", ReviewToken: "9369a70aac1c"},
+					}},
+				{Name: "b", Workspace: "default", Phase: "Starting", State: gateway.StateBusy, PolicyVersion: 1,
+					Reason:  "Canonical main process exited; restart 3 scheduled in 40 seconds",
+					Created: time.Date(2026, 11, 3, 9, 12, 0, 0, time.Local)},
+				{Name: "c", Workspace: "team", Phase: "Provisioning", State: gateway.StateError, PolicyVersion: 2,
+					Reason:  "credentialed endpoint api.example.com:443 requires L7 inspection",
+					Created: time.Date(2026, 11, 10, 18, 40, 0, 0, time.Local)},
+			},
+		}}
 
 	tests := []struct {
 		name string
@@ -61,7 +64,8 @@ func TestDashboardStatus(t *testing.T) {
 						Proposals: []DashboardProposal{
 							{ID: "c2", Endpoints: []string{"pypi.org:443"}, Binary: "/usr/bin/python3",
 								SecurityNotes: "Destination is a package registry.", ApplicationError: "policy version changed"},
-							{ID: "c1", Endpoints: []string{"ports.ubuntu.com:80"}, Binary: "/usr/lib/apt/methods/http"},
+							{ID: "c1", Endpoints: []string{"ports.ubuntu.com:80"}, Binary: "/usr/lib/apt/methods/http",
+								ReviewToken: "9369a70aac1c"},
 						}},
 					{Name: "b", Workspace: "default", Phase: "Starting", State: "busy", Created: "3 Nov, 09:12", PolicyVersion: 1,
 						Reason: "Canonical main process exited; restart 3 scheduled in 40 seconds"},
@@ -105,6 +109,27 @@ func TestCreatedLabel(t *testing.T) {
 	for _, tt := range tests {
 		if got := createdLabel(tt.t, tt.now); got != tt.want {
 			t.Errorf("createdLabel(%v, now %v) = %q, want %q", tt.t, tt.now, got, tt.want)
+		}
+	}
+}
+
+func TestActionError(t *testing.T) {
+	stale := &v1.StatusError{Code: v1.ErrorConflict, GRPCCode: 9,
+		Message: "review token does not match the fetched proposal; refetch and review again"}
+	tests := []struct {
+		err  error
+		want string
+	}{
+		{nil, ""},
+		{fmt.Errorf("wrapped: %w", stale),
+			"Approve failed: gateway returned “review token does not match the fetched proposal; refetch and review again”. Try again."},
+		{&v1.StatusError{Code: v1.ErrorDeadlineExceeded, Message: "context deadline exceeded"},
+			"Approve failed: the gateway did not answer in time. Try again."},
+		{errors.New("gateway config: no active gateway"), "Approve failed: gateway config: no active gateway. Try again."},
+	}
+	for _, tt := range tests {
+		if got := actionError("Approve", tt.err); got != tt.want {
+			t.Errorf("actionError(%v) = %q, want %q", tt.err, got, tt.want)
 		}
 	}
 }

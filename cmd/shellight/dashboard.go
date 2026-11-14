@@ -1,8 +1,13 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"sync"
 	"time"
+
+	v1 "github.com/NVIDIA/OpenShell/sdk/go/openshell/v1"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -73,6 +78,7 @@ type DashboardProposal struct {
 	Binary           string   `json:"binary"`
 	SecurityNotes    string   `json:"securityNotes"`    // empty if none
 	ApplicationError string   `json:"applicationError"` // why the gateway cannot apply it, else empty
+	ReviewToken      string   `json:"reviewToken"`      // pass it back to ApproveProposal
 }
 
 // DashboardForward is a running port forward to a sandbox. The CLI
@@ -134,6 +140,7 @@ func dashboardSandbox(sb gateway.Sandbox, now time.Time) DashboardSandbox {
 			Binary:           p.Binary,
 			SecurityNotes:    p.SecurityNotes,
 			ApplicationError: p.ApplicationError,
+			ReviewToken:      p.ReviewToken,
 		})
 	}
 	return d
@@ -171,12 +178,15 @@ type Dashboard struct {
 	// selection is the sandbox to select once a new dashboard has loaded;
 	// nil to select the first sandbox.
 	selection *SandboxKey
+
+	// kick asks gateway.Poll for a round at once after an action.
+	kick chan struct{}
 }
 
 // newDashboard returns a dashboard showing "connecting"; set its app before
 // the app runs.
 func newDashboard() *Dashboard {
-	return &Dashboard{dock: dock.New(), status: dashboardStatus(nil, time.Now())}
+	return &Dashboard{dock: dock.New(), status: dashboardStatus(nil, time.Now()), kick: make(chan struct{}, 1)}
 }
 
 // Status returns what the dashboard shows now; the frontend calls it when
@@ -193,6 +203,49 @@ func (d *Dashboard) update(s DashboardStatus) {
 	d.status = s
 	d.mu.Unlock()
 	d.app.Event.Emit(statusEvent, s)
+}
+
+// ApproveProposal approves the policy proposal id of the sandbox
+// workspace/name with the review token the dashboard got with it. It
+// returns why that failed, or "" on success.
+func (d *Dashboard) ApproveProposal(workspace, name, id, reviewToken string) string {
+	err := gateway.Approve(context.Background(), workspace, name, id, reviewToken)
+	d.refresh()
+	return actionError("Approve", err)
+}
+
+// RejectProposal rejects the policy proposal id of the sandbox
+// workspace/name. It returns why that failed, or "" on success.
+func (d *Dashboard) RejectProposal(workspace, name, id string) string {
+	err := gateway.Reject(context.Background(), workspace, name, id)
+	d.refresh()
+	return actionError("Reject", err)
+}
+
+// refresh asks for a poll round at once, so the dashboard shows the result
+// of an action, also of a failed one (the gateway may have refreshed the
+// proposal), without waiting for the next round.
+func (d *Dashboard) refresh() {
+	select {
+	case d.kick <- struct{}{}:
+	default: // a round is asked for already
+	}
+}
+
+// actionError is the text a failed action shows in the dashboard, or "" if
+// err is nil. Like openshell term, it shows the gateway's message as is.
+func actionError(action string, err error) string {
+	var se *v1.StatusError
+	switch {
+	case err == nil:
+		return ""
+	case v1.IsDeadlineExceeded(err):
+		return fmt.Sprintf("%s failed: the gateway did not answer in time. Try again.", action)
+	case errors.As(err, &se):
+		return fmt.Sprintf("%s failed: gateway returned “%s”. Try again.", action, se.Message)
+	default:
+		return fmt.Sprintf("%s failed: %v. Try again.", action, err)
+	}
 }
 
 // Selection returns the sandbox to select when the dashboard loads, or nil

@@ -2,7 +2,9 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,6 +77,7 @@ func TestProposals(t *testing.T) {
 	noted := chunk("e", "pending", "pypi.org", 443, "/usr/bin/python3")
 	noted.SecurityNotes = " Destination is a package registry.\n"
 	noted.ApplicationError = "\tpolicy version changed "
+	noted.ReviewToken = "9369a70aac1c"
 	got := proposals([]v1.PolicyChunk{
 		at(chunk("c", "pending", "ports.ubuntu.com", 80, "/usr/lib/apt/methods/http"), time.Minute),
 		at(multi, 2*time.Minute),
@@ -84,7 +87,8 @@ func TestProposals(t *testing.T) {
 	})
 	want := []PolicyProposal{ // newest first, then by ID
 		{ID: "e", Endpoints: []string{"pypi.org:443"}, Binary: "/usr/bin/python3", Created: t0.Add(3 * time.Minute),
-			SecurityNotes: "Destination is a package registry.", ApplicationError: "policy version changed"},
+			SecurityNotes: "Destination is a package registry.", ApplicationError: "policy version changed",
+			ReviewToken: "9369a70aac1c"},
 		{ID: "b", Endpoints: []string{"api.example.com:443", "api.example.com:8443", "[::1]:80"}, Binary: "/usr/bin/node",
 			Created: t0.Add(2 * time.Minute)},
 		{ID: "c", Endpoints: []string{"ports.ubuntu.com:80"}, Binary: "/usr/lib/apt/methods/http", Created: t0.Add(time.Minute)},
@@ -124,4 +128,53 @@ func TestAttachProposals(t *testing.T) {
 			t.Errorf("attachProposals = %v, sandboxes %+v", err, sbs)
 		}
 	})
+}
+
+// TestLiveApproveOutdatedToken approves a proposal on the mTLS test gateway
+// with an outdated review token: the gateway refuses, and the proposal
+// stays pending. It never approves for real: a proposal without a review
+// token would be approved without a check, so it only picks one that has
+// a token.
+func TestLiveApproveOutdatedToken(t *testing.T) {
+	s := livePoll(t, "test-gateway", "shellight-test", "mtls")
+	sb, p, ok := liveProposal(s)
+	if !ok {
+		t.Skip("no pending policy proposal with a review token; run scripts/test-gateway.sh propose")
+	}
+	err := Approve(context.Background(), sb.Workspace, sb.Name, p.ID, "outdated-"+p.ReviewToken)
+	var se *v1.StatusError
+	if !errors.As(err, &se) || se.GRPCCode != 9 || !strings.Contains(se.Message, "review token") {
+		t.Fatalf("Approve with an outdated token = %v, want FAILED_PRECONDITION about the review token", err)
+	}
+	t.Logf("gateway: %s", se.Message)
+	again := poll(context.Background())
+	if !hasProposalID(again, p.ID) {
+		t.Errorf("proposal %s is no longer pending", p.ID)
+	}
+}
+
+// TestLiveRejectUnknown rejects a proposal that no sandbox on the mTLS
+// test gateway has.
+func TestLiveRejectUnknown(t *testing.T) {
+	s := livePoll(t, "test-gateway", "shellight-test", "mtls")
+	if len(s.Info.Sandboxes) == 0 {
+		t.Skip("no sandbox; run scripts/test-gateway.sh propose")
+	}
+	sb := s.Info.Sandboxes[0]
+	err := Reject(context.Background(), sb.Workspace, sb.Name, "00000000-0000-0000-0000-000000000000")
+	if !v1.IsNotFound(err) {
+		t.Fatalf("Reject of an unknown proposal = %v, want NotFound", err)
+	}
+}
+
+// hasProposalID reports whether a sandbox in s has the proposal id.
+func hasProposalID(s Status, id string) bool {
+	for _, sb := range s.Info.Sandboxes {
+		for _, p := range sb.Proposals {
+			if p.ID == id {
+				return true
+			}
+		}
+	}
+	return false
 }

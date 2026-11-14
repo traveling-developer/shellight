@@ -23,6 +23,10 @@
   --error: #c4321f;
   /* Warning text, e.g. a policy proposal's security notes */
   --warning: #b4560b;
+  /* Plain button, e.g. "Reject" */
+  --button-bg: #ffffff;
+  --button-text: #1c1e1a;
+  --button-border: #d5d9cf;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -43,6 +47,9 @@
     --busy: #f2b84b;
     --error: #ff7a66;
     --warning: #f2b84b;
+    --button-bg: #34382f;
+    --button-text: #eceee6;
+    --button-border: #454a3e;
   }
 }
 

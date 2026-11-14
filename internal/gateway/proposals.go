@@ -29,6 +29,9 @@ type PolicyProposal struct {
 	// ApplicationError is why the gateway cannot apply the proposed rule,
 	// else empty.
 	ApplicationError string
+	// ReviewToken binds an approval to the proposal as this poll round
+	// read it: the gateway refuses an approval with an outdated token.
+	ReviewToken string
 }
 
 // attachProposals reads the pending policy proposals of each sandbox. If
@@ -74,6 +77,7 @@ func proposals(chunks []v1.PolicyChunk) []PolicyProposal {
 			Created:          c.CreatedAt,
 			SecurityNotes:    strings.TrimSpace(c.SecurityNotes),
 			ApplicationError: strings.TrimSpace(c.ApplicationError),
+			ReviewToken:      c.ReviewToken,
 		}
 		if c.ProposedRule != nil {
 			for _, ep := range c.ProposedRule.Endpoints {
@@ -88,4 +92,38 @@ func proposals(chunks []v1.PolicyChunk) []PolicyProposal {
 		return cmp.Or(b.Created.Compare(a.Created), cmp.Compare(a.ID, b.ID))
 	})
 	return props
+}
+
+// Approve approves the policy proposal chunkID of a sandbox on the active
+// gateway, with the review token of the poll round that showed it.
+func Approve(ctx context.Context, workspace, sandbox, chunkID, reviewToken string) error {
+	return onGateway(ctx, func(ctx context.Context, sdk v1.ClientInterface) error {
+		_, err := sdk.Policy().ApproveDraftChunk(ctx, workspace, sandbox, chunkID, reviewToken)
+		return err
+	})
+}
+
+// Reject rejects the policy proposal chunkID of a sandbox on the active
+// gateway, without a reason.
+func Reject(ctx context.Context, workspace, sandbox, chunkID string) error {
+	return onGateway(ctx, func(ctx context.Context, sdk v1.ClientInterface) error {
+		return sdk.Policy().RejectDraftChunk(ctx, workspace, sandbox, chunkID, "")
+	})
+}
+
+// onGateway runs do against the active gateway, read anew from the CLI
+// config, within fetchTimeout.
+func onGateway(ctx context.Context, do func(context.Context, v1.ClientInterface) error) error {
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	sdk, err := connect(cfg)
+	if err != nil {
+		return err
+	}
+	defer sdk.Close()
+	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	defer cancel()
+	return do(ctx, sdk)
 }

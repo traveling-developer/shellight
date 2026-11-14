@@ -15,6 +15,8 @@ Usage: $0 <command>
   up       start Podman service and both gateways, register the CLI
   down     delete all sandboxes and remove both gateway containers
            (keeps .dev/test-gateway*; delete them for a full reset)
+  propose  (re)create sandbox $PROPOSE_SANDBOX on the mTLS test gateway with two
+           pending policy proposals (example.com:80, example.org:80)
   cli ...  run an openshell command against the mTLS test gateway
 EOF
   exit 1
@@ -36,6 +38,8 @@ PLAIN_GATEWAY_NAME="shellight-test-plaintext"
 PLAIN_PORT="17691"
 PLAIN_DATA_DIR="$DATA_DIR-plaintext"
 PLAIN_CLI_CONFIG="$PLAIN_DATA_DIR/cli-config"
+
+PROPOSE_SANDBOX="proptest"
 
 log() { printf '==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -199,9 +203,41 @@ cmd_down() {
   fi
 }
 
+# Approving or rejecting a policy proposal uses it up, so this makes fresh
+# ones: the sandbox's policy blocks both hosts, and the gateway turns the
+# denials into proposals. The default image has neither curl nor python, so
+# bash connects through /dev/tcp. The sandbox keeps running, so it loads an
+# approved rule and its policy version goes up.
+cmd_propose() {
+  if os sandbox get "$PROPOSE_SANDBOX" >/dev/null 2>&1; then
+    log "deleting sandbox $PROPOSE_SANDBOX"
+    os sandbox delete "$PROPOSE_SANDBOX" >/dev/null
+    for _ in $(seq 30); do
+      os sandbox get "$PROPOSE_SANDBOX" >/dev/null 2>&1 || break
+      sleep 1
+    done
+  fi
+  log "creating sandbox $PROPOSE_SANDBOX"
+  os sandbox create --name "$PROPOSE_SANDBOX" --detach --no-tty --no-auto-providers -- \
+    bash -c 'for h in example.com example.org; do
+               timeout 5 bash -c "exec 3<>/dev/tcp/$h/80" 2>/dev/null
+             done
+             exec sleep infinity' >/dev/null
+  log "waiting for two pending policy proposals"
+  for _ in $(seq 40); do
+    if [ "$(os rule get "$PROPOSE_SANDBOX" --status pending 2>/dev/null | grep -c '^ *Chunk:')" -ge 2 ]; then
+      os rule get "$PROPOSE_SANDBOX" --status pending
+      return
+    fi
+    sleep 3
+  done
+  die "no two pending policy proposals in $PROPOSE_SANDBOX within 120 s"
+}
+
 case "${1:-}" in
   up) cmd_up ;;
   down) cmd_down ;;
+  propose) cmd_propose ;;
   cli) shift; os "$@" ;;
   *) usage ;;
 esac

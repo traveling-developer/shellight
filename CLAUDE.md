@@ -40,12 +40,14 @@ built app.
 - `task check`: go vet, all tests and the frontend type check (`svelte-check`)
 - `task app`: build the frontend (`frontend/`, Svelte), then cross build and
   ad hoc sign `build/bin/shellight.app` (darwin/arm64)
-- `scripts/test-gateway.sh up | down | cli <openshell args>`: local test
-  gateway (mTLS) on nested Podman; sandbox `fwtest` has a pending policy
-  proposal. `up` also starts a second gateway without TLS (auth mode
-  plaintext, no sandboxes, config under `.dev/test-gateway-plaintext/`)
+- `scripts/test-gateway.sh up | down | propose | cli <openshell args>`: local
+  test gateway (mTLS) on nested Podman. `propose` (re)creates sandbox
+  `proptest` with two pending policy proposals; approve and reject use them
+  up. `up` also starts a second gateway without TLS (auth mode plaintext, no
+  sandboxes, config under `.dev/test-gateway-plaintext/`)
 - `SHELLIGHT_LIVE=1 go test ./internal/gateway -run Live -v`: live tests
-  against both test gateways
+  against both test gateways; they need a pending proposal (`propose`) and
+  never approve or reject one for real
 
 Host check: the user quits the running shellight, double-clicks
 `build/bin/shellight.app` on the Mac and reports back. The menu shows the

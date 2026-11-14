@@ -22,6 +22,8 @@
 
   const sandboxes = $derived((status?.workspaces ?? []).flatMap((ws) => ws.sandboxes ?? []));
   const selectedSandbox = $derived(sandboxes.find((sb) => isSelected(sb)) ?? null);
+  // The IDs of all pending policy proposals, of every sandbox.
+  const proposalIds = $derived(new Set(sandboxes.flatMap((sb) => (sb.proposals ?? []).map((p) => p.id))));
 
   function isSelected(sb: DashboardSandbox): boolean {
     return sb.workspace === selected?.workspace && sb.name === selected?.name;
@@ -121,6 +123,7 @@
         sandbox={selectedSandbox}
         forwardErr={status?.forwardErr ?? ""}
         proposalErr={status?.proposalErr ?? ""}
+        {proposalIds}
       />
     {:else if status}
       <!-- Like the empty detail pane of Mail or Notes, also when the

@@ -1,18 +1,64 @@
 <script lang="ts">
   import { Browser } from "@wailsio/runtime";
-  import type { DashboardSandbox } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
+  import {
+    Dashboard,
+    type DashboardProposal,
+    type DashboardSandbox,
+  } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
   import StatusShape from "./StatusShape.svelte";
 
   // forwardErr is set if listing the port forwards failed, proposalErr if
-  // reading the policy proposals failed.
+  // reading the policy proposals failed. proposalIds holds the IDs of the
+  // pending policy proposals of all sandboxes.
   let {
     sandbox,
     forwardErr,
     proposalErr,
-  }: { sandbox: DashboardSandbox; forwardErr: string; proposalErr: string } = $props();
+    proposalIds,
+  }: { sandbox: DashboardSandbox; forwardErr: string; proposalErr: string; proposalIds: Set<string> } =
+    $props();
 
   const forwards = $derived(sandbox.forwards ?? []);
-  const proposals = $derived(sandbox.proposals ?? []);
+
+  // Per policy proposal ID (chunk IDs are unique on the gateway): busy while
+  // an approve or reject runs, the text of the last failed one until the
+  // next click on that row, and done after it succeeded, so the row leaves
+  // the list before the next poll round confirms it.
+  let busy = $state<Record<string, boolean>>({});
+  let failed = $state<Record<string, string>>({});
+  let done = $state<Record<string, boolean>>({});
+
+  const proposals = $derived((sandbox.proposals ?? []).filter((p) => !done[p.id]));
+
+  // Forget proposals that have left the list, also of other sandboxes, so
+  // switching sandboxes keeps the state; an undone proposal comes back
+  // under the same ID.
+  $effect(() => {
+    for (const state of [failed, done]) {
+      for (const id of Object.keys(state)) {
+        if (!proposalIds.has(id)) delete state[id];
+      }
+    }
+  });
+
+  // decide approves or rejects p; the Go side asks for a poll round at once
+  // afterwards.
+  async function decide(p: DashboardProposal, approve: boolean) {
+    const { workspace, name } = sandbox;
+    busy[p.id] = true;
+    delete failed[p.id];
+    try {
+      const err = approve
+        ? await Dashboard.ApproveProposal(workspace, name, p.id, p.reviewToken)
+        : await Dashboard.RejectProposal(workspace, name, p.id);
+      if (err) failed[p.id] = err;
+      else done[p.id] = true;
+    } catch (err) {
+      failed[p.id] = `${approve ? "Approve" : "Reject"} failed: ${err}. Try again.`;
+    } finally {
+      delete busy[p.id];
+    }
+  }
 
   function open(url: string) {
     Browser.OpenURL(url).catch((err) => console.error(`open ${url}:`, err));
@@ -55,19 +101,29 @@
   {:else if proposals.length > 0}
     <ul class="framed">
       {#each proposals as p (p.id)}
-        <li class="proposal">
-          {#each p.endpoints ?? [] as ep (ep)}
-            <span class="endpoint">{ep}</span>
-          {/each}
-          {#if p.binary}
-            <span class="binary">{p.binary}</span>
+        <li class:failed={failed[p.id]}>
+          <div class="rule">
+            {#each p.endpoints ?? [] as ep (ep)}
+              <span class="endpoint">{ep}</span>
+            {/each}
+            {#if p.binary}
+              <span class="binary">{p.binary}</span>
+            {/if}
+            {#if p.securityNotes}
+              <span class="notes">⚠ {p.securityNotes}</span>
+            {/if}
+            {#if p.applicationError}
+              <span class="app-error">Cannot be applied: {p.applicationError}</span>
+            {/if}
+            {#if failed[p.id]}
+              <span class="app-error">{failed[p.id]}</span>
+            {/if}
+          </div>
+          <!-- The gateway refuses to approve a proposal it cannot apply. -->
+          {#if !p.applicationError}
+            <button class="approve" disabled={busy[p.id]} onclick={() => decide(p, true)}>Approve</button>
           {/if}
-          {#if p.securityNotes}
-            <span class="notes">⚠ {p.securityNotes}</span>
-          {/if}
-          {#if p.applicationError}
-            <span class="app-error">Cannot be applied: {p.applicationError}</span>
-          {/if}
+          <button class="reject" disabled={busy[p.id]} onclick={() => decide(p, false)}>Reject</button>
         </li>
       {/each}
     </ul>
@@ -205,14 +261,45 @@
     color: var(--text-secondary);
   }
 
+  .framed li.failed {
+    background: var(--error-box-bg);
+  }
+
   /* One line each; endpoint, binary and the notes can be copied. */
-  .framed li.proposal {
+  .rule {
+    flex: 1 1 260px;
+    min-width: 0;
+    display: flex;
     flex-direction: column;
-    align-items: stretch;
-    gap: 0;
     overflow-wrap: anywhere;
     user-select: text;
     -webkit-user-select: text;
+  }
+
+  .approve,
+  .reject {
+    padding: 6px 14px;
+    border-radius: 6px;
+    font: 600 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  }
+
+  /* Chartreuse in both themes, like the sidebar badge. */
+  .approve {
+    border: 0;
+    background: #b8e62a;
+    color: #161a12;
+  }
+
+  .reject {
+    border: 1px solid var(--button-border);
+    background: var(--button-bg);
+    color: var(--button-text);
+    font-weight: 500;
+  }
+
+  .approve:disabled,
+  .reject:disabled {
+    opacity: 0.5;
   }
 
   .endpoint {
