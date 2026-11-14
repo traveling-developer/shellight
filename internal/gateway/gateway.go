@@ -1,5 +1,5 @@
 // Package gateway polls the active gateway of the openshell CLI through
-// NVIDIA's OpenShell Go SDK, and the CLI's port forwards through the CLI.
+// the OpenShell Go SDK, and the CLI's port forwards through the CLI.
 package gateway
 
 import (
@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	v1 "github.com/NVIDIA/OpenShell/sdk/go/openshell/v1"
-	sdkgw "github.com/NVIDIA/OpenShell/sdk/go/openshell/v1/gateway"
+	v1 "github.com/ai-openshell/sdk-go/openshell/v1"
+	sdkgw "github.com/ai-openshell/sdk-go/openshell/v1/gateway"
 )
 
 const (
@@ -279,8 +279,8 @@ const (
 )
 
 // stateOf derives the state of a sandbox and its reason from its phase and
-// conditions. Gateway 0.1.7 keeps a sandbox whose configuration it rejects
-// in phase Provisioning (Starting after a start), with condition
+// conditions. Since 0.1.7 a gateway keeps a sandbox whose configuration it
+// rejects in phase Provisioning (Starting after a start), with condition
 // ConfigurationReady (older gateways: Ready) False for reason
 // ConfigurationInvalid; like openshell term, shellight looks for both. A
 // running sandbox keeps its last good configuration and stays Ready.

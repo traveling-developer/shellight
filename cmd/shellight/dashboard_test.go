@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	v1 "github.com/NVIDIA/OpenShell/sdk/go/openshell/v1"
+	v1 "github.com/ai-openshell/sdk-go/openshell/v1"
 
 	"github.com/traveling-developer/shellight/internal/gateway"
 )
@@ -16,7 +16,7 @@ func TestDashboardStatus(t *testing.T) {
 	now := time.Date(2026, 11, 11, 10, 0, 0, 0, time.Local)
 	reachable := gateway.Status{Name: "gw", ForwardErr: errors.New("openshell forward list: exit status 1"),
 		ProposalErr: errors.New("policy draft of default/b: unavailable"), Info: gateway.Info{
-			Version: "0.1.7",
+			Version: "0.1.8",
 			Drivers: []string{"podman"},
 			Sandboxes: []gateway.Sandbox{ // sorted by workspace, then name
 				{Name: "a", Workspace: "default", Phase: "Ready", State: gateway.StateOK, PolicyVersion: 7,
@@ -51,10 +51,10 @@ func TestDashboardStatus(t *testing.T) {
 		{"not configured", &gateway.Status{Err: errors.New("gateway config: no active gateway")},
 			DashboardStatus{Problem: "Gateway: not configured", Hint: "Set one up with the openshell CLI",
 				Detail: "gateway config: no active gateway", Workspaces: []DashboardWorkspace{}}},
-		{"no sandboxes", &gateway.Status{Name: "gw", Info: gateway.Info{Version: "0.1.7", Drivers: []string{"podman"}}},
-			DashboardStatus{Gateway: "Gateway: gw · 0.1.7 · podman", Workspaces: []DashboardWorkspace{}}},
+		{"no sandboxes", &gateway.Status{Name: "gw", Info: gateway.Info{Version: "0.1.8", Drivers: []string{"podman"}}},
+			DashboardStatus{Gateway: "Gateway: gw · 0.1.8 · podman", Workspaces: []DashboardWorkspace{}}},
 		{"grouped by workspace", &reachable, DashboardStatus{
-			Gateway:     "Gateway: gw · 0.1.7 · podman",
+			Gateway:     "Gateway: gw · 0.1.8 · podman",
 			ForwardErr:  "openshell forward list: exit status 1",
 			ProposalErr: "policy draft of default/b: unavailable",
 			Workspaces: []DashboardWorkspace{

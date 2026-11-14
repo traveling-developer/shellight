@@ -59,7 +59,7 @@ func noOpen(string, string) {}
 
 func TestAddStatus(t *testing.T) {
 	s := gateway.Status{Name: "gw", AuthMode: "mtls", Info: gateway.Info{
-		Version: "0.1.7",
+		Version: "0.1.8",
 		Drivers: []string{"podman"},
 		Sandboxes: []gateway.Sandbox{
 			{Name: "probe", Workspace: "default", Phase: "Error", State: gateway.StateError, PolicyVersion: 1,

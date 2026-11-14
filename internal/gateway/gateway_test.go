@@ -9,16 +9,16 @@ import (
 	"testing"
 	"time"
 
-	v1 "github.com/NVIDIA/OpenShell/sdk/go/openshell/v1"
-	"github.com/NVIDIA/OpenShell/sdk/go/openshell/v1/fake"
-	sdkgw "github.com/NVIDIA/OpenShell/sdk/go/openshell/v1/gateway"
-	"github.com/NVIDIA/OpenShell/sdk/go/openshell/v1/types"
+	v1 "github.com/ai-openshell/sdk-go/openshell/v1"
+	"github.com/ai-openshell/sdk-go/openshell/v1/fake"
+	sdkgw "github.com/ai-openshell/sdk-go/openshell/v1/gateway"
+	"github.com/ai-openshell/sdk-go/openshell/v1/types"
 )
 
 func TestFetch(t *testing.T) {
 	created := time.Date(2026, 11, 8, 14, 20, 0, 0, time.UTC)
 	f := fake.NewClient(fake.WithGatewayInfo(&types.GatewayInfo{
-		Version:        "0.1.7",
+		Version:        "0.1.8",
 		ComputeDrivers: []types.ComputeDriverInfo{{Name: "podman"}},
 	}))
 	f.AddSandbox("default", &types.Sandbox{
@@ -46,7 +46,7 @@ func TestFetch(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Info{
-		Version: "0.1.7",
+		Version: "0.1.8",
 		Drivers: []string{"podman"},
 		Sandboxes: []Sandbox{ // sorted by workspace, then name
 			{Name: "another", Workspace: "default", Phase: "Provisioning", State: StateBusy, Created: created},
@@ -69,8 +69,8 @@ func TestFetchError(t *testing.T) {
 }
 
 func TestStatusEqual(t *testing.T) {
-	base := Status{Name: "gw", Info: Info{Version: "0.1.7", Sandboxes: []Sandbox{{Name: "a", Phase: "Ready"}}}}
-	same := Status{Name: "gw", Info: Info{Version: "0.1.7", Sandboxes: []Sandbox{{Name: "a", Phase: "Ready"}}}}
+	base := Status{Name: "gw", Info: Info{Version: "0.1.8", Sandboxes: []Sandbox{{Name: "a", Phase: "Ready"}}}}
+	same := Status{Name: "gw", Info: Info{Version: "0.1.8", Sandboxes: []Sandbox{{Name: "a", Phase: "Ready"}}}}
 	if !base.equal(same) {
 		t.Error("equal statuses differ")
 	}
@@ -140,7 +140,7 @@ func TestStateOf(t *testing.T) {
 		return types.SandboxCondition{Type: typ, Status: status, Reason: reason, Message: msg}
 	}
 	accepted := cond("ConfigurationReady", "True", "ConfigurationAccepted", "")
-	// As gateway 0.1.7 reports a configuration it rejects.
+	// As gateways since 0.1.7 report a configuration they reject.
 	rejectedMsg := "credentialed endpoint api.example.com:443\n  requires L7 inspection"
 	rejected := []types.SandboxCondition{
 		cond("Ready", "False", "ConfigurationInvalid", rejectedMsg),

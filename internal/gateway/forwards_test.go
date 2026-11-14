@@ -28,7 +28,7 @@ func fakeCLI(t *testing.T, out, errOut string, code int) {
 }
 
 func TestListForwards(t *testing.T) {
-	// As printed by openshell 0.1.7; the dead forward is left out.
+	// As printed by openshell since 0.1.7; the dead forward is left out.
 	fakeCLI(t, `[{"alive":true,"bind_address":"127.0.0.1","pid":83545,"port":18080,"sandbox":"fwtest","workspace":"default"},`+
 		`{"alive":false,"bind_address":"127.0.0.1","pid":83546,"port":18081,"sandbox":"fwtest","workspace":"default"}]`, "", 0)
 	got, err := listForwards(context.Background())

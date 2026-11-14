@@ -1,6 +1,6 @@
 # shellight
 
-A macOS menu bar companion for the NVIDIA OpenShell CLI (Go, Wails v3). Product
+A macOS menu bar companion for the OpenShell CLI (Go, Wails v3). Product
 scope and terms: `GLOSSARY.md`, `docs/adr/`. Use the glossary's terms in code
 and docs (e.g. "policy proposal", not "denial", for a pending draft chunk).
 
@@ -16,7 +16,9 @@ and docs (e.g. "policy proposal", not "denial", for a pending draft chunk).
   and ask the user; build only the agreed minimum. `tmp_old/` (old spike) is
   background, not a template.
 - Before proposing that list, check how `openshell term` (crate
-  `crates/openshell-tui` in `NVIDIA/OpenShell`, at the SDK tag from `go.mod`)
+  `crates/openshell-tui` in `NVIDIA/OpenShell`, at the tag of the SDK
+  version in `go.mod`; the SDK `github.com/ai-openshell/sdk-go` and core
+  release in lockstep)
   does the same thing: which fields and RPCs it uses, which states and checks
   it handles. Name what it does differently and whether we should follow it.
 - Never run `git commit`. End each step with the files staged, a proposed
@@ -48,6 +50,10 @@ built app.
 - `SHELLIGHT_LIVE=1 go test ./internal/gateway -run Live -v`: live tests
   against both test gateways; they need a pending proposal (`propose`) and
   never approve or reject one for real
+- OpenShell upgrade: the SDK in `go.mod`, `OPENSHELL_VERSION` and its
+  checksums in `.devcontainer/Dockerfile` and `GATEWAY_IMAGE` (with digest) in
+  `scripts/test-gateway.sh` move together; then `down`, `up`, `propose`. `up`
+  refuses a gateway container from another image
 
 Host check: the user quits the running shellight, double-clicks
 `build/bin/shellight.app` on the Mac and reports back. The menu shows the

@@ -1,4 +1,4 @@
-// Command shellight is the shellight menu bar app for NVIDIA OpenShell.
+// Command shellight is the shellight menu bar app for OpenShell.
 package main
 
 import (
@@ -29,7 +29,7 @@ func main() {
 	dash := newDashboard()
 	app := application.New(application.Options{
 		Name:        "shellight",
-		Description: "Menu bar app for NVIDIA OpenShell",
+		Description: "Menu bar app for OpenShell",
 		Services:    []application.Service{application.NewService(dash)},
 		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(frontend.Dist())},
 		Mac: application.MacOptions{

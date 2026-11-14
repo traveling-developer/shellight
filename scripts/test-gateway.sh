@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Local OpenShell test gateway for development, running on the nested rootless
 # Podman inside the devcontainer. Follows the Podman section of
-# https://docs.nvidia.com/openshell/v0.1.7/how-it-works/gateways/container-deployment.md
+# https://docs.nvidia.com/openshell/v0.1.8/how-it-works/gateways/container-deployment.md
 #
 # State, mTLS bundle and CLI config live in .dev/test-gateway (git ignored).
 # A second gateway without TLS (auth mode plaintext) runs next to it, with its
@@ -22,8 +22,8 @@ EOF
   exit 1
 }
 
-# ghcr.io/nvidia/openshell/gateway:0.1.7, multi-arch index digest (checked 2026-11-07)
-GATEWAY_IMAGE="ghcr.io/nvidia/openshell/gateway:0.1.7@sha256:9b94165a3dbcf6d454b822e5b21f371f168c44155c8fa1d6dd55ba091a041d1f"
+# ghcr.io/nvidia/openshell/gateway:0.1.8, multi-arch index digest (checked 2026-11-14)
+GATEWAY_IMAGE="ghcr.io/nvidia/openshell/gateway:0.1.8@sha256:d66352a54c680b652e5ddd7d19b9c1189568d18016f360b9b8c64014f13d89c4"
 CONTAINER_NAME="shellight-test-gateway"
 GATEWAY_NAME="shellight-test"
 # Same port inside and outside: sandbox supervisors call back to 127.0.0.1:<port>.
@@ -86,8 +86,18 @@ generate_certs() {
     generate-certs --output-dir "$TLS_DIR"
 }
 
+# require_image <container> stops if the container was created from another
+# gateway image: `podman start` would keep running the old gateway version.
+require_image() {
+  local img
+  img="$(podman inspect --format '{{.ImageName}}' "$1")"
+  [ "${img#*@}" = "${GATEWAY_IMAGE#*@}" ] ||
+    die "$1 runs $img, not $GATEWAY_IMAGE; run '$0 down' first"
+}
+
 start_gateway() {
   if podman container exists "$CONTAINER_NAME"; then
+    require_image "$CONTAINER_NAME"
     podman start "$CONTAINER_NAME" >/dev/null
     return
   fi
@@ -112,6 +122,7 @@ start_gateway() {
 # for auth mode plaintext, so no sandbox runs on it.
 start_plaintext_gateway() {
   if podman container exists "$PLAIN_CONTAINER_NAME"; then
+    require_image "$PLAIN_CONTAINER_NAME"
     podman start "$PLAIN_CONTAINER_NAME" >/dev/null
     return
   fi

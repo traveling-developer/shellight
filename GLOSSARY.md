@@ -1,6 +1,6 @@
 # shellight
 
-shellight is a desktop companion to the NVIDIA OpenShell CLI: it shows what
+shellight is a desktop companion to the OpenShell CLI: it shows what
 the active gateway and its sandboxes are doing and lets the user react,
 without replacing the CLI.
 
