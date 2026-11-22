@@ -20,5 +20,7 @@
     <true/>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>shellight opens a shell in a sandbox in your terminal.</string>
 </dict>
 </plist>

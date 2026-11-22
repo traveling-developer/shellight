@@ -15,6 +15,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/dock"
 
 	"github.com/traveling-developer/shellight/internal/gateway"
+	"github.com/traveling-developer/shellight/internal/terminal"
 )
 
 // statusEvent carries a DashboardStatus to the dashboard after every poll
@@ -237,6 +238,27 @@ func (d *Dashboard) RejectProposal(workspace, name, id string) string {
 	err := gateway.Reject(context.Background(), workspace, name, id)
 	d.refresh()
 	return actionError("Reject", err)
+}
+
+// ShellProblem returns why "Open shell" is unavailable, e.g. Ghostty is
+// not installed, or "" if it can open a shell. The dashboard asks when it
+// loads and whenever it gets the focus, so it notices a new Ghostty.
+func (d *Dashboard) ShellProblem() string {
+	return terminal.GhosttyProblem(context.Background())
+}
+
+// OpenShell opens a new Ghostty window with a login shell in the sandbox
+// workspace/name of the active gateway. It returns why that failed, or ""
+// on success. The command line is never logged.
+func (d *Dashboard) OpenShell(workspace, name string) string {
+	command, err := gateway.ShellCommand(workspace, name)
+	if err == nil {
+		err = terminal.OpenGhostty(context.Background(), command)
+	}
+	if err != nil {
+		return fmt.Sprintf("Open shell failed: %v.", err)
+	}
+	return ""
 }
 
 // refresh asks for a poll round at once, so the dashboard shows the result

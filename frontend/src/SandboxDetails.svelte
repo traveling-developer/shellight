@@ -68,18 +68,76 @@
     }
   }
 
+  // shellProblem says why "Open shell" is unavailable (no Ghostty 1.3 or
+  // later), else it is empty. Asked when the dashboard loads and whenever
+  // it gets the focus, e.g. after Ghostty was installed.
+  let shellProblem = $state("");
+  $effect(() => {
+    const check = () => {
+      Dashboard.ShellProblem()
+        .then((p) => (shellProblem = p))
+        .catch((err) => console.error("ShellProblem:", err));
+    };
+    check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  });
+
+  // Per sandbox (workspace/name): busy while "Open shell" runs, and the
+  // text of the last failed one until the next click.
+  const key = $derived(`${sandbox.workspace}/${sandbox.name}`);
+  let shellBusy = $state<Record<string, boolean>>({});
+  let shellFailed = $state<Record<string, string>>({});
+
+  async function openShell() {
+    const { workspace, name } = sandbox;
+    const k = key;
+    shellBusy[k] = true;
+    delete shellFailed[k];
+    try {
+      const err = await Dashboard.OpenShell(workspace, name);
+      if (err) shellFailed[k] = err;
+    } catch (err) {
+      shellFailed[k] = `Open shell failed: ${err}.`;
+    } finally {
+      delete shellBusy[k];
+    }
+  }
+
+  const ready = $derived(sandbox.phase === "Ready");
+
   function open(url: string) {
     Browser.OpenURL(url).catch((err) => console.error(`open ${url}:`, err));
   }
 </script>
 
 <header>
-  <h1>{sandbox.name}</h1>
-  <p class="subtitle">
-    <StatusShape state={sandbox.state} />
-    {sandbox.phase} · workspace {sandbox.workspace}
-  </p>
+  <div class="title">
+    <h1>{sandbox.name}</h1>
+    <p class="subtitle">
+      <StatusShape state={sandbox.state} />
+      {sandbox.phase} · workspace {sandbox.workspace}
+    </p>
+  </div>
+  <div class="actions">
+    <!-- A disabled button shows no tooltip, so its wrapper carries it. -->
+    <span title={ready ? undefined : "The sandbox is not Ready."}>
+      <button class="shell" disabled={!ready || !!shellProblem || shellBusy[key]} onclick={openShell}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M5 8l4 4-4 4M12 17h7"></path>
+        </svg>
+        Open shell
+      </button>
+    </span>
+    {#if shellProblem}
+      <span class="hint">{shellProblem}</span>
+    {/if}
+  </div>
 </header>
+
+{#if shellFailed[key]}
+  <p class="error-box">{shellFailed[key]}</p>
+{/if}
 
 {#if sandbox.reason}
   <!-- Why it failed (error), or what holds it up (busy). -->
@@ -185,8 +243,48 @@
 <style>
   header {
     display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px 16px;
+  }
+
+  .title {
+    flex: 1 1 200px;
+    min-width: 0;
+    display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+
+  .actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  .shell {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid var(--button-border);
+    border-radius: 6px;
+    background: var(--button-bg);
+    color: var(--button-text);
+    font: 500 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  }
+
+  .shell:disabled {
+    opacity: 0.5;
+  }
+
+  .hint {
+    max-width: 240px;
+    font-size: 11px;
+    text-align: right;
+    color: var(--text-secondary);
   }
 
   h1 {
