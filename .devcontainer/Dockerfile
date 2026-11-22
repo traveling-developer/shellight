@@ -11,9 +11,9 @@ ARG TASK_VERSION=v3.54.0
 ARG MACOS_SDK_URL=https://github.com/joseluisq/macosx-sdks/releases/download/14.5/MacOSX14.5.sdk.tar.xz
 ARG MACOS_SDK_SHA256=6e146275d19f027faa2e8354da5e0267513abf013b8f16ad65a231653a2b1c5d
 # OpenShell CLI for the nested test gateway; must match the openshell on the Mac
-ARG OPENSHELL_VERSION=0.1.8
-ARG OPENSHELL_SHA256_ARM64=9a2e8f522ccfb3fbd1ed1985a51191a60e083f3404903a56bd4813710a2c7080
-ARG OPENSHELL_SHA256_AMD64=87f5c41d396dcd36b4c30a7b5e6f41643a656cb31a82b0edbb00319c9a719c2d
+ARG OPENSHELL_VERSION=0.1.9
+ARG OPENSHELL_SHA256_ARM64=cb923d08703b966f7e0e6b1483ed4ba6ed77bc10812c5502bcc1fb6ee0f6ad59
+ARG OPENSHELL_SHA256_AMD64=3856ac7b6b2e33d6c8ab72a1036444156516e7303da85a9b13f661a2aa63bd2d
 
 # cgo toolchain plus GTK4/WebKitGTK 6.0, which the wails3 CLI links against.
 # podman and friends: nested rootless Podman for the OpenShell test gateway.
@@ -45,7 +45,7 @@ RUN set -eux; case "$(dpkg --print-architecture)" in \
     esac; \
     curl -fsSL --retry 5 --retry-delay 3 --connect-timeout 15 \
     -o /tmp/openshell.tgz \
-    "https://github.com/NVIDIA/OpenShell/releases/download/v${OPENSHELL_VERSION}/openshell-${a}-unknown-linux-musl.tar.gz"; \
+    "https://github.com/ai-openshell/openshell/releases/download/v${OPENSHELL_VERSION}/openshell-${a}-unknown-linux-musl.tar.gz"; \
     echo "${sha}  /tmp/openshell.tgz" | sha256sum -c -; \
     tar -xzf /tmp/openshell.tgz -C /usr/local/bin openshell; \
     rm /tmp/openshell.tgz

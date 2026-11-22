@@ -1,6 +1,6 @@
 # shellight
 
-A menu bar companion for [OpenShell](https://github.com/NVIDIA/OpenShell):
+A menu bar companion for [OpenShell](https://github.com/ai-openshell/openshell):
 see your gateway and sandboxes at a glance, get notified about policy
 proposals and react to them, without replacing the `openshell` CLI.
 

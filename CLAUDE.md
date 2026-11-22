@@ -16,7 +16,8 @@ and docs (e.g. "policy proposal", not "denial", for a pending draft chunk).
   and ask the user; build only the agreed minimum. `tmp_old/` (old spike) is
   background, not a template.
 - Before proposing that list, check how `openshell term` (crate
-  `crates/openshell-tui` in `NVIDIA/OpenShell`, at the tag of the SDK
+  `crates/openshell-tui` in `ai-openshell/openshell`, formerly
+  `NVIDIA/OpenShell`, at the tag of the SDK
   version in `go.mod`; the SDK `github.com/ai-openshell/sdk-go` and core
   release in lockstep)
   does the same thing: which fields and RPCs it uses, which states and checks
