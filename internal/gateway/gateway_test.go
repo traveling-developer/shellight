@@ -292,6 +292,22 @@ func TestLive(t *testing.T) {
 	if _, _, ok := liveProposal(s); !ok {
 		t.Error("no sandbox has a pending policy proposal with a review token; run scripts/test-gateway.sh propose")
 	}
+	if !hasService(s, "web") {
+		t.Error("no sandbox has an exposed service web with a URL; run scripts/test-gateway.sh propose")
+	}
+}
+
+// hasService reports whether a sandbox in s has the service name with a
+// URL.
+func hasService(s Status, name string) bool {
+	for _, sb := range s.Info.Sandboxes {
+		for _, svc := range sb.Services {
+			if svc.Name == name && svc.URL != "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // TestLivePlaintext polls the test gateway without TLS (auth mode
@@ -326,6 +342,9 @@ func livePoll(t *testing.T, dir, name, authMode string) Status {
 	}
 	if s.ProposalErr != nil {
 		t.Error(s.ProposalErr)
+	}
+	if s.ServiceErr != nil {
+		t.Error(s.ServiceErr)
 	}
 	t.Logf("%+v", s)
 	return s

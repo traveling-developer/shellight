@@ -8,17 +8,25 @@
   import StatusShape from "./StatusShape.svelte";
 
   // forwardErr is set if listing the port forwards failed, proposalErr if
-  // reading the policy proposals failed. proposalIds holds the IDs of the
-  // pending policy proposals of all sandboxes.
+  // reading the policy proposals failed, serviceErr if reading the
+  // services failed. proposalIds holds the IDs of the pending policy
+  // proposals of all sandboxes.
   let {
     sandbox,
     forwardErr,
     proposalErr,
+    serviceErr,
     proposalIds,
-  }: { sandbox: DashboardSandbox; forwardErr: string; proposalErr: string; proposalIds: Set<string> } =
-    $props();
+  }: {
+    sandbox: DashboardSandbox;
+    forwardErr: string;
+    proposalErr: string;
+    serviceErr: string;
+    proposalIds: Set<string>;
+  } = $props();
 
   const forwards = $derived(sandbox.forwards ?? []);
+  const services = $derived(sandbox.services ?? []);
 
   // Per policy proposal ID (chunk IDs are unique on the gateway): busy while
   // an approve or reject runs, the text of the last failed one until the
@@ -87,7 +95,30 @@
     <dt>Policy version</dt>
     <dd>v{sandbox.policyVersion}</dd>
   </div>
+  <div>
+    <dt>Services</dt>
+    <dd>
+      {#if serviceErr}
+        unavailable
+      {:else if services.length === 0}
+        none
+      {:else}
+        {#each services as svc, i (svc.name)}
+          {#if i > 0},{" "}{/if}
+          {#if svc.url}
+            <button class="service" title={svc.url} onclick={() => open(svc.url)}>{svc.name}</button>
+          {:else}
+            {svc.name}
+          {/if}
+        {/each}
+      {/if}
+    </dd>
+  </div>
 </dl>
+
+{#if serviceErr}
+  <p class="error-box">{serviceErr}</p>
+{/if}
 
 <section>
   <h2>
@@ -254,6 +285,21 @@
   }
 
   .link:hover {
+    color: var(--link-hover);
+  }
+
+  /* A service name in its tile: a link in the tile's text style. */
+  .service {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--link);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .service:hover {
     color: var(--link-hover);
   }
 

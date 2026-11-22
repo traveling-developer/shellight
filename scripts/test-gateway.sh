@@ -16,7 +16,8 @@ Usage: $0 <command>
   down     delete all sandboxes and remove both gateway containers
            (keeps .dev/test-gateway*; delete them for a full reset)
   propose  (re)create sandbox $PROPOSE_SANDBOX on the mTLS test gateway with two
-           pending policy proposals (example.com:80, example.org:80)
+           pending policy proposals (example.com:80, example.org:80) and the
+           exposed service web (port 8000)
   cli ...  run an openshell command against the mTLS test gateway
 EOF
   exit 1
@@ -238,6 +239,8 @@ cmd_propose() {
   for _ in $(seq 40); do
     if [ "$(os rule get "$PROPOSE_SANDBOX" --status pending 2>/dev/null | grep -c '^ *Chunk:')" -ge 2 ]; then
       os rule get "$PROPOSE_SANDBOX" --status pending
+      log "exposing service web"
+      os service expose "$PROPOSE_SANDBOX" 8000 web
       return
     fi
     sleep 3

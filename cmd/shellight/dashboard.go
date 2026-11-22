@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -49,6 +50,9 @@ type DashboardStatus struct {
 	// ProposalErr is set if reading the policy proposals failed; then no
 	// sandbox has proposals.
 	ProposalErr string `json:"proposalErr"`
+	// ServiceErr is set if reading the services failed; then no sandbox
+	// has services.
+	ServiceErr string `json:"serviceErr"`
 }
 
 // DashboardWorkspace is a workspace with its sandboxes, sorted by name.
@@ -69,6 +73,13 @@ type DashboardSandbox struct {
 	Forwards      []DashboardForward `json:"forwards"` // running ones, sorted by port
 	// Proposals are the pending policy proposals, newest first.
 	Proposals []DashboardProposal `json:"proposals"`
+	Services  []DashboardService  `json:"services"` // sorted by name
+}
+
+// DashboardService is an exposed HTTP service of a sandbox.
+type DashboardService struct {
+	Name string `json:"name"` // "-" for the unnamed endpoint, as in the CLI
+	URL  string `json:"url"`  // empty if the gateway has none
 }
 
 // DashboardProposal is a pending policy proposal of a sandbox.
@@ -109,6 +120,9 @@ func dashboardStatus(s *gateway.Status, now time.Time) DashboardStatus {
 	if s.ProposalErr != nil {
 		ds.ProposalErr = s.ProposalErr.Error()
 	}
+	if s.ServiceErr != nil {
+		ds.ServiceErr = s.ServiceErr.Error()
+	}
 	for _, sb := range s.Info.Sandboxes { // sorted by workspace, then name
 		if n := len(ds.Workspaces); n == 0 || ds.Workspaces[n-1].Name != sb.Workspace {
 			ds.Workspaces = append(ds.Workspaces, DashboardWorkspace{Name: sb.Workspace})
@@ -142,6 +156,9 @@ func dashboardSandbox(sb gateway.Sandbox, now time.Time) DashboardSandbox {
 			ApplicationError: p.ApplicationError,
 			ReviewToken:      p.ReviewToken,
 		})
+	}
+	for _, svc := range sb.Services {
+		d.Services = append(d.Services, DashboardService{Name: cmp.Or(svc.Name, "-"), URL: svc.URL})
 	}
 	return d
 }

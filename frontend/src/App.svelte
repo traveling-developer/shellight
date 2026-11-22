@@ -123,6 +123,7 @@
         sandbox={selectedSandbox}
         forwardErr={status?.forwardErr ?? ""}
         proposalErr={status?.proposalErr ?? ""}
+        serviceErr={status?.serviceErr ?? ""}
         {proposalIds}
       />
     {:else if status}

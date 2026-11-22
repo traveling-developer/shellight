@@ -36,6 +36,9 @@ type Status struct {
 	// ProposalErr is set if reading the policy proposals failed; the gateway
 	// status is still valid then, but no sandbox has proposals.
 	ProposalErr error
+	// ServiceErr is set if reading the services failed; the gateway status
+	// is still valid then, but no sandbox has services.
+	ServiceErr error
 	// OtherForwards are running forwards to sandboxes the gateway does not
 	// list, e.g. of another gateway: the CLI keeps the forwards of all
 	// gateways together. Sorted by workspace, sandbox, then port.
@@ -68,6 +71,7 @@ type Sandbox struct {
 	PolicyVersion uint32
 	Forwards      []Forward        // running ones, sorted by port
 	Proposals     []PolicyProposal // pending ones, newest first
+	Services      []Service        // sorted by name
 }
 
 // Poll fetches from the active gateway of the openshell CLI every 5 s
@@ -129,7 +133,7 @@ func retryAfter(failures int) time.Duration {
 func (s Status) equal(o Status) bool {
 	return s.Name == o.Name && s.Endpoint == o.Endpoint && s.AuthMode == o.AuthMode &&
 		errText(s.Err) == errText(o.Err) && errText(s.ForwardErr) == errText(o.ForwardErr) &&
-		errText(s.ProposalErr) == errText(o.ProposalErr) &&
+		errText(s.ProposalErr) == errText(o.ProposalErr) && errText(s.ServiceErr) == errText(o.ServiceErr) &&
 		reflect.DeepEqual(s.Info, o.Info) && reflect.DeepEqual(s.OtherForwards, o.OtherForwards) &&
 		s.LastSeen.Equal(o.LastSeen) && s.Retry == o.Retry
 }
@@ -163,11 +167,19 @@ func poll(ctx context.Context) Status {
 		return s
 	}
 
-	// Proposals and forwards only show under their sandbox, so skip them
-	// when the gateway is unreachable.
+	// Proposals, services and forwards only show under their sandbox, so
+	// skip them when the gateway is unreachable.
 	pctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 	s.ProposalErr = attachProposals(pctx, sdk, s.Info.Sandboxes)
+
+	sctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	defer cancel()
+	if eps, err := fetchServices(sctx, sdk); err != nil {
+		s.ServiceErr = err
+	} else {
+		attachServices(s.Info.Sandboxes, eps, s.Endpoint)
+	}
 
 	lctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
