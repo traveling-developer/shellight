@@ -21,6 +21,7 @@ type proposalTracker struct {
 
 // notice is one notification: the new policy proposals of one sandbox.
 type notice struct {
+	Workspace string
 	Sandbox   string
 	Proposals []gateway.PolicyProposal
 }
@@ -49,32 +50,84 @@ func (t *proposalTracker) update(s gateway.Status) []notice {
 			}
 		}
 		if len(fresh) > 0 {
-			notices = append(notices, notice{Sandbox: sb.Name, Proposals: fresh})
+			notices = append(notices, notice{Workspace: sb.Workspace, Sandbox: sb.Name, Proposals: fresh})
 		}
 	}
 	t.gateway, t.seen = s.Name, seen
 	return notices
 }
 
-// body is the notification text; with one proposal it names its first
-// endpoint.
-func (n notice) body() string {
+// title is the notification title, e.g. "fwtest: 3 new policy proposals".
+func (n notice) title() string {
 	if len(n.Proposals) > 1 {
-		return fmt.Sprintf("%d new policy proposals", len(n.Proposals))
+		return fmt.Sprintf("%s: %d new policy proposals", n.Sandbox, len(n.Proposals))
 	}
-	if eps := n.Proposals[0].Endpoints; len(eps) > 0 {
-		return "New policy proposal: " + eps[0]
+	return n.Sandbox + ": new policy proposal"
+}
+
+// reviewHint is the body of a notification that names no endpoint.
+const reviewHint = "Click to review in shellight"
+
+// body is the notification text: the endpoint (host:port) of a single
+// proposal, else a hint to click.
+func (n notice) body() string {
+	if len(n.Proposals) == 1 {
+		if eps := n.Proposals[0].Endpoints; len(eps) > 0 {
+			return eps[0]
+		}
 	}
-	return "New policy proposal"
+	return reviewHint
+}
+
+// data is what a notification carries for the click: the sandbox.
+func (n notice) data() map[string]any {
+	return map[string]any{"workspace": n.Workspace, "name": n.Sandbox}
+}
+
+// clickTarget returns the sandbox a click on a notification is for, from
+// what data put into it; ok is false if it names none, as with
+// notifications from builds before data existed.
+func clickTarget(userInfo map[string]any) (key SandboxKey, ok bool) {
+	name, ok := userInfo["name"].(string)
+	ws, _ := userInfo["workspace"].(string)
+	return SandboxKey{Workspace: ws, Name: name}, ok
 }
 
 // notifier sends notices as macOS notifications. It starts the Wails
-// notification service itself on the first notice rather than as an app
-// service: then macOS asks for permission only when there is something to
-// show, and a failure is logged instead of stopping the app.
+// notification service itself rather than as an app service, so a failure
+// is logged instead of stopping the app. macOS asks for permission only
+// with the first notice, when there is something to show.
 type notifier struct {
 	mu      sync.Mutex
 	service *notifications.NotificationService // nil until started
+}
+
+// start starts the notification service; call it before app.Run, as macOS
+// hands a click that launches the app only to a handler set before the
+// launch finishes. From then on a click on a notification, also on one from
+// an earlier run in Notification Center, calls open with its sandbox, or
+// with ok false if it names none. Starting asks for no permission.
+func (n *notifier) start(open func(key SandboxKey, ok bool)) {
+	svc := notifications.New()
+	if err := svc.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+		log.Printf("notifications: %v", err)
+		return
+	}
+	svc.OnNotificationResponse(func(r notifications.NotificationResult) {
+		switch {
+		case r.Error != nil:
+			log.Printf("notifications: %v", r.Error)
+		case r.Response.ActionIdentifier == notifications.DefaultActionIdentifier:
+			key, ok := clickTarget(r.Response.UserInfo)
+			if !ok {
+				log.Print("notifications: clicked notification names no sandbox")
+			}
+			open(key, ok)
+		}
+	})
+	n.mu.Lock()
+	n.service = svc
+	n.mu.Unlock()
 }
 
 // send shows one notification per notice. It blocks while macOS asks for
@@ -83,12 +136,7 @@ func (n *notifier) send(notices []notice) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if n.service == nil {
-		svc := notifications.New()
-		if err := svc.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
-			log.Printf("notifications: %v", err)
-			return
-		}
-		n.service = svc
+		return // start failed and logged why
 	}
 	// Asks only the first time; afterwards macOS answers right away.
 	allowed, err := n.service.RequestNotificationAuthorization()
@@ -103,8 +151,9 @@ func (n *notifier) send(notices []notice) {
 	for _, no := range notices {
 		err := n.service.SendNotification(notifications.NotificationOptions{
 			ID:    "proposal-" + no.Proposals[0].ID, // chunk IDs are unique
-			Title: no.Sandbox,
+			Title: no.title(),
 			Body:  no.body(),
+			Data:  no.data(),
 		})
 		if err != nil {
 			log.Printf("notifications: %v", err)

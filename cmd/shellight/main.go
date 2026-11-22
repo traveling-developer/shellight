@@ -96,6 +96,13 @@ func main() {
 		application.InvokeSync(func() { render(last) })
 	})
 
+	notes.start(func(key SandboxKey, ok bool) {
+		if ok {
+			dash.openAt(key.Workspace, key.Name)
+		} else {
+			dash.open()
+		}
+	})
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}

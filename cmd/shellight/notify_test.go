@@ -13,9 +13,11 @@ func proposal(id, supersedes string) gateway.PolicyProposal {
 	return gateway.PolicyProposal{ID: id, Endpoints: []string{"ports.ubuntu.com:80"}, Supersedes: supersedes}
 }
 
-// withProposals is a status of gateway gw whose sandbox fwtest has ps.
+// withProposals is a status of gateway gw whose sandbox team/fwtest has ps.
 func withProposals(gw string, ps ...gateway.PolicyProposal) gateway.Status {
-	return gateway.Status{Name: gw, Info: gateway.Info{Sandboxes: []gateway.Sandbox{{Name: "fwtest", Proposals: ps}}}}
+	return gateway.Status{Name: gw, Info: gateway.Info{Sandboxes: []gateway.Sandbox{
+		{Workspace: "team", Name: "fwtest", Proposals: ps},
+	}}}
 }
 
 // ids returns the proposal IDs per sandbox of notices.
@@ -103,21 +105,48 @@ func TestProposalTracker(t *testing.T) {
 	}
 }
 
-func TestNoticeBody(t *testing.T) {
+func TestNoticeText(t *testing.T) {
 	tests := []struct {
-		name string
-		ps   []gateway.PolicyProposal
-		want string
+		name      string
+		ps        []gateway.PolicyProposal
+		wantTitle string
+		wantBody  string
 	}{
-		{"one", []gateway.PolicyProposal{proposal("c1", "")}, "New policy proposal: ports.ubuntu.com:80"},
-		{"one without endpoint", []gateway.PolicyProposal{{ID: "c1"}}, "New policy proposal"},
-		{"several", []gateway.PolicyProposal{proposal("c1", ""), proposal("c2", ""), proposal("c3", "")}, "3 new policy proposals"},
+		{"one", []gateway.PolicyProposal{proposal("c1", "")},
+			"fwtest: new policy proposal", "ports.ubuntu.com:80"},
+		{"one without endpoint", []gateway.PolicyProposal{{ID: "c1"}},
+			"fwtest: new policy proposal", "Click to review in shellight"},
+		{"several", []gateway.PolicyProposal{proposal("c1", ""), proposal("c2", ""), proposal("c3", "")},
+			"fwtest: 3 new policy proposals", "Click to review in shellight"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := (notice{Sandbox: "fwtest", Proposals: tt.ps}).body(); got != tt.want {
-				t.Errorf("body = %q, want %q", got, tt.want)
+			n := notice{Workspace: "default", Sandbox: "fwtest", Proposals: tt.ps}
+			if got := n.title(); got != tt.wantTitle {
+				t.Errorf("title = %q, want %q", got, tt.wantTitle)
+			}
+			if got := n.body(); got != tt.wantBody {
+				t.Errorf("body = %q, want %q", got, tt.wantBody)
 			}
 		})
+	}
+}
+
+// TestClickTarget follows a notice from the tracker through the data of its
+// notification back to the sandbox to select.
+func TestClickTarget(t *testing.T) {
+	var tr proposalTracker
+	tr.update(withProposals("gw"))
+	ns := tr.update(withProposals("gw", proposal("c1", "")))
+	if len(ns) != 1 {
+		t.Fatalf("notices = %+v, want one", ns)
+	}
+	want := SandboxKey{Workspace: "team", Name: "fwtest"}
+	if got, ok := clickTarget(ns[0].data()); !ok || got != want {
+		t.Errorf("clickTarget = %v, %v; want %v, true", got, ok, want)
+	}
+	// Notifications from builds before data carry no user info.
+	if got, ok := clickTarget(nil); ok {
+		t.Errorf("clickTarget(nil) = %v, true; want ok false", got)
 	}
 }
