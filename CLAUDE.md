@@ -15,6 +15,10 @@ and docs (e.g. "policy proposal", not "denial", for a pending draft chunk).
 - Before coding a step, list the data, fields and behaviour you think it needs
   and ask the user; build only the agreed minimum. `tmp_old/` (old spike) is
   background, not a template.
+- Before proposing that list, check how `openshell term` (crate
+  `crates/openshell-tui` in `NVIDIA/OpenShell`, at the SDK tag from `go.mod`)
+  does the same thing: which fields and RPCs it uses, which states and checks
+  it handles. Name what it does differently and whether we should follow it.
 - Never run `git commit`. End each step with the files staged, a proposed
   commit message and a suggestion for the next step; the user commits.
 - Ask before adding any Go or npm dependency.

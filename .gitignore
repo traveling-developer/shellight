@@ -15,5 +15,9 @@ tmp_old/
 # Local test gateway state and credentials
 /.dev/
 
+# Local tickets
+/.scratch/
+
 # Claude Code local settings (machine-specific)
 .claude/settings.local.json
+.claude/skills
