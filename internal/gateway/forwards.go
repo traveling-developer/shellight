@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Forward is a running local port forward to a sandbox that the openshell
@@ -48,10 +50,7 @@ func listForwards(ctx context.Context) ([]Forward, error) {
 	}
 	out, err := exec.CommandContext(ctx, bin, "forward", "list", "-o", "json").Output()
 	if err != nil {
-		if ee, ok := errors.AsType[*exec.ExitError](err); ok && len(ee.Stderr) > 0 {
-			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(ee.Stderr)))
-		}
-		return nil, fmt.Errorf("openshell forward list: %w", err)
+		return nil, fmt.Errorf("openshell forward list: %w", withStderr(err))
 	}
 	var all []struct {
 		Forward
@@ -67,6 +66,46 @@ func listForwards(ctx context.Context) ([]Forward, error) {
 		}
 	}
 	return fwds, nil
+}
+
+// stopTimeout bounds `openshell forward stop`, which waits 200 ms for the
+// ssh process to exit.
+var stopTimeout = fetchTimeout
+
+// StopForward stops the running forward of port to the sandbox
+// workspace/name with `openshell forward stop`, within stopTimeout. Like
+// the CLI it only touches local CLI state, not the gateway. The CLI keys a
+// forward by workspace, sandbox name and port only, not by gateway (as
+// `openshell term` does when it deletes a sandbox): a forward to a sandbox
+// of the same name on another gateway is stopped as well. A forward the
+// CLI does not find (it exits 0 then) counts as stopped: the next poll
+// round shows what runs. The command line is never logged.
+func StopForward(ctx context.Context, workspace, name string, port int) error {
+	bin, err := cliPath()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, stopTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "forward", "stop", "--workspace", workspace, "--", strconv.Itoa(port), name)
+	// A child that keeps the output pipes open must not hold the call.
+	cmd.WaitDelay = time.Second
+	if _, err := cmd.Output(); err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			// Not wrapped: the dashboard must not read it as a gateway timeout.
+			return errors.New("openshell forward stop did not finish in time")
+		}
+		return fmt.Errorf("openshell forward stop: %w", withStderr(err))
+	}
+	return nil
+}
+
+// withStderr adds what a failed CLI call printed on stderr to its error.
+func withStderr(err error) error {
+	if ee, ok := errors.AsType[*exec.ExitError](err); ok && len(ee.Stderr) > 0 {
+		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(ee.Stderr)))
+	}
+	return err
 }
 
 // attachForwards adds each forward to its sandbox, sorted by port, and

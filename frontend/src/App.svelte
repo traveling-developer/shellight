@@ -10,11 +10,13 @@
     type DashboardStatus,
     type SandboxKey,
   } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
-  import SandboxDetails from "./SandboxDetails.svelte";
+  import SandboxDetails, { forwardKey } from "./SandboxDetails.svelte";
   import StatusShape from "./StatusShape.svelte";
 
   // null until the first answer from Go.
   let status = $state<DashboardStatus | null>(null);
+  // Counts the statuses shown, so the details see a new poll round.
+  let poll = $state(0);
   let selected = $state<SandboxKey | null>(null);
   // The first sandbox is selected once, when the first sandboxes arrive,
   // unless the menu asked for a sandbox.
@@ -24,6 +26,10 @@
   const selectedSandbox = $derived(sandboxes.find((sb) => isSelected(sb)) ?? null);
   // The IDs of all pending policy proposals, of every sandbox.
   const proposalIds = $derived(new Set(sandboxes.flatMap((sb) => (sb.proposals ?? []).map((p) => p.id))));
+  // The keys of all running port forwards, of every sandbox.
+  const forwardKeys = $derived(
+    new Set(sandboxes.flatMap((sb) => (sb.forwards ?? []).map((f) => forwardKey(sb.workspace, sb.name, f.port)))),
+  );
 
   function isSelected(sb: DashboardSandbox): boolean {
     return sb.workspace === selected?.workspace && sb.name === selected?.name;
@@ -38,6 +44,7 @@
   // after a gateway outage) is selected again.
   function apply(s: DashboardStatus) {
     status = s;
+    poll++;
     if (!autoSelected && sandboxes.length > 0) {
       autoSelected = true;
       select(sandboxes[0]);
@@ -125,6 +132,8 @@
         proposalErr={status?.proposalErr ?? ""}
         serviceErr={status?.serviceErr ?? ""}
         {proposalIds}
+        {forwardKeys}
+        {poll}
       />
     {:else if status}
       <!-- Like the empty detail pane of Mail or Notes, also when the

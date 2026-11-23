@@ -1,3 +1,11 @@
+<script lang="ts" module>
+  // forwardKey identifies the port forward of port to the sandbox
+  // workspace/name; JSON keeps names with any characters apart.
+  export function forwardKey(workspace: string, name: string, port: number): string {
+    return JSON.stringify([workspace, name, port]);
+  }
+</script>
+
 <script lang="ts">
   import { Browser } from "@wailsio/runtime";
   import {
@@ -10,22 +18,27 @@
   // forwardErr is set if listing the port forwards failed, proposalErr if
   // reading the policy proposals failed, serviceErr if reading the
   // services failed. proposalIds holds the IDs of the pending policy
-  // proposals of all sandboxes.
+  // proposals of all sandboxes, forwardKeys the keys (forwardKey) of the
+  // running port forwards of all sandboxes. poll counts the poll rounds
+  // shown.
   let {
     sandbox,
     forwardErr,
     proposalErr,
     serviceErr,
     proposalIds,
+    forwardKeys,
+    poll,
   }: {
     sandbox: DashboardSandbox;
     forwardErr: string;
     proposalErr: string;
     serviceErr: string;
     proposalIds: Set<string>;
+    forwardKeys: Set<string>;
+    poll: number;
   } = $props();
 
-  const forwards = $derived(sandbox.forwards ?? []);
   const services = $derived(sandbox.services ?? []);
 
   // Per policy proposal ID (chunk IDs are unique on the gateway): busy while
@@ -101,6 +114,49 @@
       shellFailed[k] = `Open shell failed: ${err}.`;
     } finally {
       delete shellBusy[k];
+    }
+  }
+
+  // Per port forward (forwardKey): busy while "Stop" runs, the text of
+  // the last failed one until the next click on that row, and the poll
+  // round a successful one returned in. The row leaves the list until a
+  // later round shows whether the forward still runs: the CLI also reports
+  // success when it found no forward to stop.
+  let stopBusy = $state<Record<string, boolean>>({});
+  let stopFailed = $state<Record<string, string>>({});
+  let stopDone = $state<Record<string, number>>({});
+
+  const forwards = $derived(
+    (sandbox.forwards ?? []).filter((f) => !(forwardKey(sandbox.workspace, sandbox.name, f.port) in stopDone)),
+  );
+
+  // Forget stops a later poll round has answered, and failures of
+  // forwards that have left the list, also of other sandboxes, so a
+  // forward started again on the same port shows up.
+  $effect(() => {
+    for (const [k, round] of Object.entries(stopDone)) {
+      if (poll > round) delete stopDone[k];
+    }
+    for (const k of Object.keys(stopFailed)) {
+      if (!forwardKeys.has(k)) delete stopFailed[k];
+    }
+  });
+
+  // stopForward stops the forward of port; the Go side asks for a poll
+  // round at once afterwards.
+  async function stopForward(port: number) {
+    const { workspace, name } = sandbox;
+    const k = forwardKey(workspace, name, port);
+    stopBusy[k] = true;
+    delete stopFailed[k];
+    try {
+      const err = await Dashboard.StopForward(workspace, name, port);
+      if (err) stopFailed[k] = err;
+      else stopDone[k] = poll;
+    } catch (err) {
+      stopFailed[k] = `Stop failed: ${err}. Try again.`;
+    } finally {
+      delete stopBusy[k];
     }
   }
 
@@ -231,9 +287,14 @@
   {:else if forwards.length > 0}
     <ul class="framed">
       {#each forwards as f (f.url)}
-        <li>
+        {@const k = forwardKey(sandbox.workspace, sandbox.name, f.port)}
+        <li class:failed={stopFailed[k]}>
           <button class="link" onclick={() => open(f.url)}>{f.hostPort} ↗</button>
           <span class="target">→ sandbox :{f.port}</span>
+          <button class="stop" disabled={stopBusy[k]} onclick={() => stopForward(f.port)}>Stop</button>
+          {#if stopFailed[k]}
+            <span class="app-error row-error">{stopFailed[k]}</span>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -421,7 +482,8 @@
   }
 
   .approve,
-  .reject {
+  .reject,
+  .stop {
     padding: 6px 14px;
     border-radius: 6px;
     font: 600 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
@@ -434,7 +496,8 @@
     color: #161a12;
   }
 
-  .reject {
+  .reject,
+  .stop {
     border: 1px solid var(--button-border);
     background: var(--button-bg);
     color: var(--button-text);
@@ -442,7 +505,8 @@
   }
 
   .approve:disabled,
-  .reject:disabled {
+  .reject:disabled,
+  .stop:disabled {
     opacity: 0.5;
   }
 
@@ -463,6 +527,15 @@
 
   .notes {
     color: var(--warning);
+  }
+
+  /* A failed stop below the forward, across the whole row. */
+  .row-error {
+    flex: 1 0 100%;
+    margin-top: 0;
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
   }
 
   .app-error {

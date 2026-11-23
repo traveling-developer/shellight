@@ -240,6 +240,15 @@ func (d *Dashboard) RejectProposal(workspace, name, id string) string {
 	return actionError("Reject", err)
 }
 
+// StopForward stops the running port forward of port to the sandbox
+// workspace/name. It returns why that failed, or "" on success. The
+// command line is never logged.
+func (d *Dashboard) StopForward(workspace, name string, port int) string {
+	err := gateway.StopForward(context.Background(), workspace, name, port)
+	d.refresh()
+	return actionError("Stop", err)
+}
+
 // ShellProblem returns why "Open shell" is unavailable, e.g. Ghostty is
 // not installed, or "" if it can open a shell. The dashboard asks when it
 // loads and whenever it gets the focus, so it notices a new Ghostty.
