@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	v1 "github.com/ai-openshell/sdk-go/openshell/v1"
@@ -39,6 +40,9 @@ type Status struct {
 	// ServiceErr is set if reading the services failed; the gateway status
 	// is still valid then, but no sandbox has services.
 	ServiceErr error
+	// ProviderErr is set if reading the providers failed; the gateway
+	// status is still valid then, but no workspace has providers.
+	ProviderErr error
 	// OtherForwards are running forwards to sandboxes the gateway does not
 	// list, e.g. of another gateway: the CLI keeps the forwards of all
 	// gateways together. Sorted by workspace, sandbox, then port.
@@ -53,8 +57,9 @@ type Status struct {
 // Info is what shellight shows about the gateway.
 type Info struct {
 	Version   string
-	Drivers   []string  // compute drivers
-	Sandboxes []Sandbox // sorted by workspace, then name
+	Drivers   []string   // compute drivers
+	Sandboxes []Sandbox  // sorted by workspace, then name
+	Providers []Provider // sorted by workspace, then name
 }
 
 // Sandbox is one sandbox of any workspace.
@@ -72,27 +77,35 @@ type Sandbox struct {
 	Forwards      []Forward        // running ones, sorted by port
 	Proposals     []PolicyProposal // pending ones, newest first
 	Services      []Service        // sorted by name
+	// Providers are the names of the providers it uses, as the gateway
+	// lists them.
+	Providers []string
 }
 
 // Poll fetches from the active gateway of the openshell CLI every 5 s
 // until ctx is done; after quickRetries failed rounds in a row it backs off
 // to 30 s. A value on kick starts the next round at once, e.g. after an
 // action changed what the gateway shows. Poll passes the first result and
-// every change to update, so an open menu is not rebuilt for nothing.
+// every change to update, so an open menu is not rebuilt for nothing, and
+// every round started by kick, so whoever kicked sees the round even if
+// nothing changed.
 func Poll(ctx context.Context, kick <-chan struct{}, update func(Status)) {
 	var last *Status
 	var h history
+	kicked := false
 	for {
 		s := poll(ctx)
 		wait := h.note(&s, time.Now())
-		if last == nil || !s.equal(*last) {
+		if last == nil || kicked || !s.equal(*last) {
 			update(s)
 			last = &s
 		}
+		kicked = false
 		select {
 		case <-ctx.Done():
 			return
 		case <-kick:
+			kicked = true
 		case <-time.After(wait):
 		}
 	}
@@ -134,6 +147,7 @@ func (s Status) equal(o Status) bool {
 	return s.Name == o.Name && s.Endpoint == o.Endpoint && s.AuthMode == o.AuthMode &&
 		errText(s.Err) == errText(o.Err) && errText(s.ForwardErr) == errText(o.ForwardErr) &&
 		errText(s.ProposalErr) == errText(o.ProposalErr) && errText(s.ServiceErr) == errText(o.ServiceErr) &&
+		errText(s.ProviderErr) == errText(o.ProviderErr) &&
 		reflect.DeepEqual(s.Info, o.Info) && reflect.DeepEqual(s.OtherForwards, o.OtherForwards) &&
 		s.LastSeen.Equal(o.LastSeen) && s.Retry == o.Retry
 }
@@ -167,28 +181,36 @@ func poll(ctx context.Context) Status {
 		return s
 	}
 
-	// Proposals, services and forwards only show under their sandbox, so
-	// skip them when the gateway is unreachable.
-	pctx, cancel := context.WithTimeout(ctx, fetchTimeout)
-	defer cancel()
-	s.ProposalErr = attachProposals(pctx, sdk, s.Info.Sandboxes)
+	// Proposals, services and forwards only show under their sandbox, and
+	// providers under their workspace, so skip them when the gateway is
+	// unreachable. They run side by side, each within fetchTimeout, so a
+	// slow gateway holds up a round by fetchTimeout once, not per call.
+	// attachProposals only writes the proposals of each sandbox; the rest
+	// is attached after all are done.
+	var (
+		wg   sync.WaitGroup
+		eps  []*v1.ServiceEndpoint
+		fwds []Forward
+	)
+	within := func(f func(context.Context)) {
+		wg.Go(func() {
+			cctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+			defer cancel()
+			f(cctx)
+		})
+	}
+	within(func(c context.Context) { s.ProposalErr = attachProposals(c, sdk, s.Info.Sandboxes) })
+	within(func(c context.Context) { eps, s.ServiceErr = fetchServices(c, sdk) })
+	within(func(c context.Context) { s.Info.Providers, s.ProviderErr = fetchProviders(c, sdk) })
+	within(func(c context.Context) { fwds, s.ForwardErr = listForwards(c) })
+	wg.Wait()
 
-	sctx, cancel := context.WithTimeout(ctx, fetchTimeout)
-	defer cancel()
-	if eps, err := fetchServices(sctx, sdk); err != nil {
-		s.ServiceErr = err
-	} else {
+	if s.ServiceErr == nil {
 		attachServices(s.Info.Sandboxes, eps, s.Endpoint)
 	}
-
-	lctx, cancel := context.WithTimeout(ctx, fetchTimeout)
-	defer cancel()
-	fwds, err := listForwards(lctx)
-	if err != nil {
-		s.ForwardErr = err
-		return s
+	if s.ForwardErr == nil {
+		s.OtherForwards = attachForwards(s.Info.Sandboxes, fwds)
 	}
-	s.OtherForwards = attachForwards(s.Info.Sandboxes, fwds)
 	return s
 }
 
@@ -272,6 +294,7 @@ func fetch(ctx context.Context, sdk v1.ClientInterface) (Info, error) {
 			Reason:        reason,
 			Created:       s.CreatedAt,
 			PolicyVersion: s.Status.CurrentPolicyVersion,
+			Providers:     s.Spec.Providers,
 		})
 	}
 	slices.SortFunc(info.Sandboxes, func(a, b Sandbox) int {

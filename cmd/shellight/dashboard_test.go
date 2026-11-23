@@ -42,6 +42,20 @@ func TestDashboardStatus(t *testing.T) {
 			},
 		}}
 
+	expires := time.Date(2026, 11, 11, 20, 0, 0, 0, time.FixedZone("CET", 3600))
+	withProviders := gateway.Status{Name: "gw", Info: gateway.Info{
+		Version: "0.1.8",
+		Drivers: []string{"podman"},
+		Sandboxes: []gateway.Sandbox{
+			{Name: "a", Workspace: "team", Phase: "Ready", State: gateway.StateOK, PolicyVersion: 1,
+				Created: now, Providers: []string{"github", "anthropic"}},
+		},
+		Providers: []gateway.Provider{ // sorted by workspace, then name
+			{Name: "anthropic", Workspace: "default", Type: "anthropic"},
+			{Name: "github", Workspace: "team", Type: "github", ExpiresAt: expires},
+		},
+	}}
+
 	tests := []struct {
 		name string
 		s    *gateway.Status
@@ -58,6 +72,20 @@ func TestDashboardStatus(t *testing.T) {
 				Detail: "gateway config: no active gateway", Workspaces: []DashboardWorkspace{}}},
 		{"no sandboxes", &gateway.Status{Name: "gw", Info: gateway.Info{Version: "0.1.8", Drivers: []string{"podman"}}},
 			DashboardStatus{Gateway: "Gateway: gw · 0.1.8 · podman", Workspaces: []DashboardWorkspace{}}},
+		{"providers", &withProviders, DashboardStatus{
+			Gateway: "Gateway: gw · 0.1.8 · podman",
+			Workspaces: []DashboardWorkspace{ // also those with providers only
+				{Name: "default", Providers: []DashboardProvider{{Name: "anthropic", Type: "anthropic"}}},
+				{Name: "team",
+					Sandboxes: []DashboardSandbox{{Name: "a", Workspace: "team", Phase: "Ready", State: "ok",
+						Created: "Today, 10:00", PolicyVersion: 1, Providers: []string{"github", "anthropic"}}},
+					Providers: []DashboardProvider{{Name: "github", Type: "github", ExpiresAt: "2026-11-11T19:00:00Z"}}},
+			},
+		}},
+		{"provider error", &gateway.Status{Name: "gw", ProviderErr: errors.New("providers: unavailable"),
+			Info: gateway.Info{Version: "0.1.8", Drivers: []string{"podman"}}},
+			DashboardStatus{Gateway: "Gateway: gw · 0.1.8 · podman", ProviderErr: "providers: unavailable",
+				Workspaces: []DashboardWorkspace{}}},
 		{"grouped by workspace", &reachable, DashboardStatus{
 			Gateway:     "Gateway: gw · 0.1.8 · podman",
 			ForwardErr:  "openshell forward list: exit status 1",

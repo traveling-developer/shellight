@@ -12,18 +12,24 @@
   } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
   import SandboxDetails, { forwardKey } from "./SandboxDetails.svelte";
   import StatusShape from "./StatusShape.svelte";
+  import WorkspaceDetails from "./WorkspaceDetails.svelte";
 
   // null until the first answer from Go.
   let status = $state<DashboardStatus | null>(null);
   // Counts the statuses shown, so the details see a new poll round.
   let poll = $state(0);
   let selected = $state<SandboxKey | null>(null);
+  // The workspace whose view shows instead of a sandbox, or null.
+  let selectedWorkspace = $state<string | null>(null);
   // The first sandbox is selected once, when the first sandboxes arrive,
   // unless the menu asked for a sandbox.
   let autoSelected = false;
 
   const sandboxes = $derived((status?.workspaces ?? []).flatMap((ws) => ws.sandboxes ?? []));
   const selectedSandbox = $derived(sandboxes.find((sb) => isSelected(sb)) ?? null);
+  const shownWorkspace = $derived(
+    selectedWorkspace === null ? null : ((status?.workspaces ?? []).find((ws) => ws.name === selectedWorkspace) ?? null),
+  );
   // The IDs of all pending policy proposals, of every sandbox.
   const proposalIds = $derived(new Set(sandboxes.flatMap((sb) => (sb.proposals ?? []).map((p) => p.id))));
   // The keys of all running port forwards, of every sandbox.
@@ -36,7 +42,14 @@
   }
 
   function select(sb: DashboardSandbox) {
+    selectedWorkspace = null;
     selected = { workspace: sb.workspace, name: sb.name };
+  }
+
+  function selectWorkspace(name: string) {
+    autoSelected = true;
+    selected = null;
+    selectedWorkspace = name;
   }
 
   // apply shows s. The selection is kept while its sandbox is missing, so a
@@ -65,6 +78,7 @@
   // A sandbox clicked in the menu: the same order as for the status.
   function selectKey(key: SandboxKey) {
     autoSelected = true;
+    selectedWorkspace = null;
     selected = { workspace: key.workspace, name: key.name };
   }
   let selectPushed = false;
@@ -84,7 +98,11 @@
     <nav>
       {#if status && !status.problem}
         {#each status.workspaces ?? [] as ws (ws.name)}
-          <h2>{ws.name}</h2>
+          <h2>
+            <button class:selected={ws.name === selectedWorkspace} onclick={() => selectWorkspace(ws.name)}>
+              {ws.name}
+            </button>
+          </h2>
           <ul>
             {#each ws.sandboxes ?? [] as sb (sb.name)}
               <li>
@@ -124,6 +142,19 @@
       {/if}
       {#if status.detail}
         <p class="error-box">{status.detail}</p>
+      {/if}
+    {:else if selectedWorkspace !== null}
+      {#if shownWorkspace}
+        <WorkspaceDetails workspace={shownWorkspace} providerErr={status?.providerErr ?? ""} />
+      {:else if status?.providerErr}
+        <!-- A workspace with providers only is gone from the list while
+             reading the providers fails; say why instead of "not selected". -->
+        <WorkspaceDetails
+          workspace={{ name: selectedWorkspace, sandboxes: null, providers: null }}
+          providerErr={status.providerErr}
+        />
+      {:else if status}
+        <p class="placeholder">No workspace selected</p>
       {/if}
     {:else if selectedSandbox}
       <SandboxDetails
@@ -171,14 +202,35 @@
 
   h2 {
     margin: 0;
-    padding: 14px 8px 4px;
+    padding: 10px 0 0;
     font-size: 11px;
     font-weight: 600;
     color: var(--text-secondary);
   }
 
   h2:first-child {
-    padding-top: 6px;
+    padding-top: 2px;
+  }
+
+  /* A workspace heading opens the workspace view. */
+  h2 button {
+    display: block;
+    width: 100%;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  h2 button.selected {
+    background: var(--selected-bg);
+    color: var(--text);
   }
 
   ul {

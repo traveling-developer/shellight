@@ -119,9 +119,10 @@
 
   // Per port forward (forwardKey): busy while "Stop" runs, the text of
   // the last failed one until the next click on that row, and the poll
-  // round a successful one returned in. The row leaves the list until a
+  // round a successful one started in. The row leaves the list until a
   // later round shows whether the forward still runs: the CLI also reports
-  // success when it found no forward to stop.
+  // success when it found no forward to stop. Go passes on the round it
+  // runs after a stop even if nothing changed, so that round always comes.
   let stopBusy = $state<Record<string, boolean>>({});
   let stopFailed = $state<Record<string, string>>({});
   let stopDone = $state<Record<string, number>>({});
@@ -147,12 +148,15 @@
   async function stopForward(port: number) {
     const { workspace, name } = sandbox;
     const k = forwardKey(workspace, name, port);
+    // Taken before the call: the round Go asks for may arrive before the
+    // call returns.
+    const round = poll;
     stopBusy[k] = true;
     delete stopFailed[k];
     try {
       const err = await Dashboard.StopForward(workspace, name, port);
       if (err) stopFailed[k] = err;
-      else stopDone[k] = poll;
+      else stopDone[k] = round;
     } catch (err) {
       stopFailed[k] = `Stop failed: ${err}. Try again.`;
     } finally {
@@ -227,6 +231,10 @@
         {/each}
       {/if}
     </dd>
+  </div>
+  <div>
+    <dt>Providers</dt>
+    <dd>{sandbox.providers?.length ? sandbox.providers.join(", ") : "none"}</dd>
   </div>
 </dl>
 

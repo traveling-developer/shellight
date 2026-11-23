@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -54,12 +55,28 @@ type DashboardStatus struct {
 	// ServiceErr is set if reading the services failed; then no sandbox
 	// has services.
 	ServiceErr string `json:"serviceErr"`
+	// ProviderErr is set if reading the providers failed; then no
+	// workspace has providers.
+	ProviderErr string `json:"providerErr"`
 }
 
-// DashboardWorkspace is a workspace with its sandboxes, sorted by name.
+// DashboardWorkspace is a workspace with its sandboxes and its providers,
+// both sorted by name. A workspace shows if it has either.
 type DashboardWorkspace struct {
-	Name      string             `json:"name"`
-	Sandboxes []DashboardSandbox `json:"sandboxes"`
+	Name      string              `json:"name"`
+	Sandboxes []DashboardSandbox  `json:"sandboxes"`
+	Providers []DashboardProvider `json:"providers"`
+}
+
+// DashboardProvider is a provider of a workspace; it never carries
+// credential or config values.
+type DashboardProvider struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+	// ExpiresAt is when its first credential expires, in RFC 3339; empty
+	// if none expires. The dashboard says how long until then, so the
+	// text keeps up with the clock between poll rounds.
+	ExpiresAt string `json:"expiresAt"`
 }
 
 // DashboardSandbox is a sandbox in the dashboard sidebar and its details.
@@ -75,6 +92,8 @@ type DashboardSandbox struct {
 	// Proposals are the pending policy proposals, newest first.
 	Proposals []DashboardProposal `json:"proposals"`
 	Services  []DashboardService  `json:"services"` // sorted by name
+	// Providers are the names of the providers it uses.
+	Providers []string `json:"providers"`
 }
 
 // DashboardService is an exposed HTTP service of a sandbox.
@@ -124,14 +143,37 @@ func dashboardStatus(s *gateway.Status, now time.Time) DashboardStatus {
 	if s.ServiceErr != nil {
 		ds.ServiceErr = s.ServiceErr.Error()
 	}
-	for _, sb := range s.Info.Sandboxes { // sorted by workspace, then name
-		if n := len(ds.Workspaces); n == 0 || ds.Workspaces[n-1].Name != sb.Workspace {
-			ds.Workspaces = append(ds.Workspaces, DashboardWorkspace{Name: sb.Workspace})
+	if s.ProviderErr != nil {
+		ds.ProviderErr = s.ProviderErr.Error()
+	}
+	idx := map[string]int{}
+	workspace := func(name string) *DashboardWorkspace {
+		i, ok := idx[name]
+		if !ok {
+			i = len(ds.Workspaces)
+			idx[name] = i
+			ds.Workspaces = append(ds.Workspaces, DashboardWorkspace{Name: name})
 		}
-		ws := &ds.Workspaces[len(ds.Workspaces)-1]
+		return &ds.Workspaces[i]
+	}
+	for _, sb := range s.Info.Sandboxes { // sorted by workspace, then name
+		ws := workspace(sb.Workspace)
 		ws.Sandboxes = append(ws.Sandboxes, dashboardSandbox(sb, now))
 	}
+	for _, p := range s.Info.Providers { // sorted by workspace, then name
+		ws := workspace(p.Workspace)
+		ws.Providers = append(ws.Providers, dashboardProvider(p))
+	}
+	slices.SortFunc(ds.Workspaces, func(a, b DashboardWorkspace) int { return cmp.Compare(a.Name, b.Name) })
 	return ds
+}
+
+func dashboardProvider(p gateway.Provider) DashboardProvider {
+	d := DashboardProvider{Name: p.Name, Type: p.Type}
+	if !p.ExpiresAt.IsZero() {
+		d.ExpiresAt = p.ExpiresAt.UTC().Format(time.RFC3339)
+	}
+	return d
 }
 
 func dashboardSandbox(sb gateway.Sandbox, now time.Time) DashboardSandbox {
@@ -143,6 +185,7 @@ func dashboardSandbox(sb gateway.Sandbox, now time.Time) DashboardSandbox {
 		Reason:        sb.Reason,
 		Created:       createdLabel(sb.Created, now),
 		PolicyVersion: sb.PolicyVersion,
+		Providers:     sb.Providers,
 	}
 	for _, f := range sb.Forwards {
 		hostPort, url := forwardTarget(f)

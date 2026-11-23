@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ func TestFetch(t *testing.T) {
 	}))
 	f.AddSandbox("default", &types.Sandbox{
 		Name: "ok", Workspace: "default", CreatedAt: created,
+		Spec:   types.SandboxSpec{Providers: []string{"github", "anthropic"}},
 		Status: types.SandboxStatus{Phase: types.SandboxReady, CurrentPolicyVersion: 2},
 	})
 	// As the test gateway reports a sandbox whose main process failed.
@@ -50,7 +52,8 @@ func TestFetch(t *testing.T) {
 		Drivers: []string{"podman"},
 		Sandboxes: []Sandbox{ // sorted by workspace, then name
 			{Name: "another", Workspace: "default", Phase: "Provisioning", State: StateBusy, Created: created},
-			{Name: "ok", Workspace: "default", Phase: "Ready", State: StateOK, Created: created, PolicyVersion: 2},
+			{Name: "ok", Workspace: "default", Phase: "Ready", State: StateOK, Created: created, PolicyVersion: 2,
+				Providers: []string{"github", "anthropic"}},
 			{Name: "broken", Workspace: "team", Phase: "Error", State: StateError, Created: created, PolicyVersion: 1,
 				Reason: "Canonical main process exited with status 3"},
 		},
@@ -295,6 +298,25 @@ func TestLive(t *testing.T) {
 	if !hasService(s, "web") {
 		t.Error("no sandbox has an exposed service web with a URL; run scripts/test-gateway.sh propose")
 	}
+	if !usesProvider(s, "proptest-key") {
+		t.Error("no sandbox uses a listed provider proptest-key of its workspace; run scripts/test-gateway.sh propose")
+	}
+}
+
+// usesProvider reports whether s lists the provider name and a sandbox of
+// its workspace that uses it.
+func usesProvider(s Status, name string) bool {
+	for _, p := range s.Info.Providers {
+		if p.Name != name || p.Type == "" {
+			continue
+		}
+		for _, sb := range s.Info.Sandboxes {
+			if sb.Workspace == p.Workspace && slices.Contains(sb.Providers, name) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // hasService reports whether a sandbox in s has the service name with a
@@ -345,6 +367,9 @@ func livePoll(t *testing.T, dir, name, authMode string) Status {
 	}
 	if s.ServiceErr != nil {
 		t.Error(s.ServiceErr)
+	}
+	if s.ProviderErr != nil {
+		t.Error(s.ProviderErr)
 	}
 	t.Logf("%+v", s)
 	return s

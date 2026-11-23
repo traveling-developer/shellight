@@ -17,7 +17,7 @@ Usage: $0 <command>
            (keeps .dev/test-gateway*; delete them for a full reset)
   propose  (re)create sandbox $PROPOSE_SANDBOX on the mTLS test gateway with two
            pending policy proposals (example.com:80, example.org:80) and the
-           exposed service web (port 8000)
+           exposed service web (port 8000), using provider $PROPOSE_PROVIDER
   cli ...  run an openshell command against the mTLS test gateway
 EOF
   exit 1
@@ -41,6 +41,7 @@ PLAIN_DATA_DIR="$DATA_DIR-plaintext"
 PLAIN_CLI_CONFIG="$PLAIN_DATA_DIR/cli-config"
 
 PROPOSE_SANDBOX="proptest"
+PROPOSE_PROVIDER="proptest-key"
 
 log() { printf '==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -215,11 +216,55 @@ cmd_down() {
   fi
 }
 
+# recreate_provider (re)creates provider $PROPOSE_PROVIDER with a dummy
+# credential, and its profile proptest, which has no endpoints. Both are
+# made anew, so one left over with another type or credential is not
+# reused. Call it while no sandbox uses the provider.
+recreate_provider() {
+  if os provider get "$PROPOSE_PROVIDER" >/dev/null 2>&1; then
+    log "deleting provider $PROPOSE_PROVIDER"
+    os provider delete "$PROPOSE_PROVIDER" >/dev/null
+  fi
+  if os profile describe proptest >/dev/null 2>&1; then
+    log "deleting provider profile proptest"
+    os profile delete proptest >/dev/null
+  fi
+  log "importing provider profile proptest"
+  # The CLI tells the format by the file name's suffix.
+  local dir profile
+  dir="$(mktemp -d)"
+  profile="$dir/proptest.yaml"
+  cat >"$profile" <<'YAML'
+id: proptest
+display_name: proptest
+description: shellight test profile with a dummy credential and no endpoints
+category: other
+credentials:
+  - name: token
+    description: dummy token
+    env_vars:
+      - PROPTEST_TOKEN
+    required: true
+endpoints: []
+binaries: []
+YAML
+  # set -e would leave the directory behind on a failed import.
+  if ! os profile import --file "$profile" >/dev/null; then
+    rm -rf "$dir"
+    die "importing provider profile proptest failed"
+  fi
+  rm -rf "$dir"
+  log "creating provider $PROPOSE_PROVIDER"
+  os provider create --name "$PROPOSE_PROVIDER" --type proptest \
+    --credential PROPTEST_TOKEN=dummy >/dev/null
+}
+
 # Approving or rejecting a policy proposal uses it up, so this makes fresh
 # ones: the sandbox's policy blocks both hosts, and the gateway turns the
 # denials into proposals. The default image has neither curl nor python, so
 # bash connects through /dev/tcp. The sandbox keeps running, so it loads an
-# approved rule and its policy version goes up.
+# approved rule and its policy version goes up. The sandbox uses provider
+# $PROPOSE_PROVIDER, which holds a dummy credential.
 cmd_propose() {
   if os sandbox get "$PROPOSE_SANDBOX" >/dev/null 2>&1; then
     log "deleting sandbox $PROPOSE_SANDBOX"
@@ -229,8 +274,10 @@ cmd_propose() {
       sleep 1
     done
   fi
+  recreate_provider
   log "creating sandbox $PROPOSE_SANDBOX"
-  os sandbox create --name "$PROPOSE_SANDBOX" --detach --no-tty --no-auto-providers -- \
+  os sandbox create --name "$PROPOSE_SANDBOX" --detach --no-tty --no-auto-providers \
+    --provider "$PROPOSE_PROVIDER" -- \
     bash -c 'for h in example.com example.org; do
                timeout 5 bash -c "exec 3<>/dev/tcp/$h/80" 2>/dev/null
              done
