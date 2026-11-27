@@ -31,6 +31,7 @@ func TestDot(t *testing.T) {
 		{"all settled", status(gateway.StateOK, gateway.StateOK), okDot},
 		{"one between phases", status(gateway.StateOK, gateway.StateBusy), busyDot},
 		{"error wins", status(gateway.StateBusy, gateway.StateError, gateway.StateOK), errorDot},
+		{"stopped and suspended are settled", status(gateway.StateOK, gateway.StateStopped, gateway.StateSuspended), okDot},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -38,6 +39,18 @@ func TestDot(t *testing.T) {
 				t.Errorf("dot = %+v, want %+v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestMenuShapes(t *testing.T) {
+	states := []gateway.State{gateway.StateOK, gateway.StateBusy, gateway.StateError,
+		gateway.StateStopped, gateway.StateSuspended}
+	for _, dark := range []bool{false, true} {
+		for _, st := range states {
+			if len(menuShapes[dark][st]) == 0 {
+				t.Errorf("no menu shape for state %q (dark %v)", st, dark)
+			}
+		}
 	}
 }
 

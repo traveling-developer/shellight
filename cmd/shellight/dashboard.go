@@ -89,7 +89,7 @@ type DashboardSandbox struct {
 	Name          string             `json:"name"`
 	Workspace     string             `json:"workspace"`
 	Phase         string             `json:"phase"`
-	State         string             `json:"state"`   // ok, busy or error: its status shape
+	State         string             `json:"state"`   // ok, busy, error, stopped or suspended: its status shape
 	Reason        string             `json:"reason"`  // why it failed (error) or what holds it up (busy), else empty
 	Created       string             `json:"created"` // e.g. "Today, 09:12"
 	PolicyVersion uint32             `json:"policyVersion"`

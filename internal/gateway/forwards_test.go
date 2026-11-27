@@ -117,6 +117,20 @@ func TestStopForward(t *testing.T) {
 			t.Errorf("err = %v, want a timeout", err)
 		}
 	})
+	t.Run("child keeps the output pipes open", func(t *testing.T) {
+		sleep, err := exec.LookPath("sleep")
+		if err != nil {
+			t.Skip(err)
+		}
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "openshell"), []byte("#!/bin/sh\n"+sleep+" 3 &\nexit 0\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", dir)
+		if err := StopForward(context.Background(), "default", "web", 8080); err != nil {
+			t.Errorf("err = %v, want none: the CLI exited 0", err)
+		}
+	})
 	t.Run("CLI fails", func(t *testing.T) {
 		fakeCLI(t, "forward stop --workspace default -- 8080 web", "", "boom", 1)
 		err := StopForward(context.Background(), "default", "web", 8080)

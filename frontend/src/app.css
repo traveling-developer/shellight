@@ -1,4 +1,5 @@
-/* "Native · Chartreuse" (docs/design/): system font, light and dark. */
+/* v2 (docs/design/README.md): system font; light keeps the Chartreuse
+   palette, dark is "Slate". */
 :root {
   color-scheme: light dark;
   font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
@@ -18,7 +19,7 @@
   --error-box-bg: #fdf3f1;
   --error-box-text: #b12a19;
   /* Box tinted in the busy colour for hints, e.g. an untested gateway version */
-  --busy-box-bg: #fdf4ea;
+  --busy-box-bg: #fff8ec;
   --busy-box-text: #9a4708;
   /* Sandbox states */
   --ok: #3e6b00;
@@ -30,31 +31,38 @@
   --button-bg: #ffffff;
   --button-text: #1c1e1a;
   --button-border: #d5d9cf;
+  /* Status shapes of a stopped (also completed) and a suspended sandbox */
+  --stopped: #8a8f86;
+  --suspended: #4f5f7a;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --content-bg: #1e201b;
-    --sidebar-bg: #262922;
-    --separator: #34382f;
-    --text: #eceee6;
-    --text-secondary: #a3a89a;
-    --text-subtitle: #a3a89a;
-    --selected-bg: #3a4520;
-    --tile-bg: #23261f;
+    --content-bg: #1b1d21;
+    --sidebar-bg: #23262b;
+    --separator: #32363d;
+    --text: #eceef2;
+    --text-secondary: #9ea3ad;
+    --text-subtitle: #b5bac4;
+    --selected-bg: #3a4523;
+    --tile-bg: #202227;
     --link: #c6ee5a;
     --link-hover: #ddf79a;
-    --error-box-bg: #3a2420;
+    /* Not in the design: derived from the error colour like the busy box */
+    --error-box-bg: #3b2422;
     --error-box-text: #ffb0a3;
     --busy-box-bg: #3a2f1c;
     --busy-box-text: #f2c879;
-    --ok: #b8e62a;
+    --ok: #c6ee5a;
     --busy: #f2b84b;
     --error: #ff7a66;
     --warning: #f2b84b;
-    --button-bg: #34382f;
-    --button-text: #eceee6;
-    --button-border: #454a3e;
+    /* The Slate boards draw plain buttons on the content background */
+    --button-bg: #1b1d21;
+    --button-text: #eceef2;
+    --button-border: #474c55;
+    --stopped: #8a8f86;
+    --suspended: #8e9cb8;
   }
 }
 

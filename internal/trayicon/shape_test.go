@@ -19,6 +19,10 @@ func TestStatusShape(t *testing.T) {
 		{Ring, []image.Point{{20, 12}}, []image.Point{{12, 12}, {16, 18}}},
 		// Triangle: point up, flat base.
 		{Triangle, []image.Point{{12, 14}, {4, 19}}, []image.Point{{4, 4}, {12, 22}}},
+		// Square: centre and edge filled, rounded corner and outside empty.
+		{Square, []image.Point{{12, 12}, {5, 12}}, []image.Point{{4, 4}, {2, 12}}},
+		// Pause bars: both bars filled, gap between them and corners empty.
+		{PauseBars, []image.Point{{6, 12}, {17, 12}}, []image.Point{{12, 12}, {4, 3}}},
 	}
 	for _, tt := range tests {
 		b := StatusShape(tt.shape, c)

@@ -138,13 +138,14 @@
 
   // Forget stops a later poll round has answered, and failures of
   // forwards that have left the list, also of other sandboxes, so a
-  // forward started again on the same port shows up.
+  // forward started again on the same port shows up. A round that could
+  // not list the forwards says nothing about them and keeps the failures.
   $effect(() => {
     for (const [k, before] of Object.entries(stopDone)) {
       if (round > before) delete stopDone[k];
     }
     for (const k of Object.keys(stopFailed)) {
-      if (!forwardKeys.has(k)) delete stopFailed[k];
+      if (!forwardErr && !forwardKeys.has(k)) delete stopFailed[k];
     }
   });
 

@@ -15,8 +15,8 @@ import (
 	"github.com/traveling-developer/shellight/internal/trayicon"
 )
 
-// Status dot colours for the white glyph (docs/design/README.md); also the
-// status shape colours of a dark menu.
+// Status dot colours for the white glyph (docs/design/README.md); busy and
+// error are also the status shape colours of a dark menu.
 var (
 	unknownDot = trayicon.RGB{R: 0x9a, G: 0x9e, B: 0x95} // no result yet
 	okDot      = trayicon.RGB{R: 0xb8, G: 0xe6, B: 0x2a}
@@ -25,7 +25,8 @@ var (
 )
 
 // dot picks the status dot: error if the gateway is unreachable or a
-// sandbox failed, busy if a sandbox is between phases, else ok.
+// sandbox failed, busy if a sandbox is between phases, else ok. A stopped
+// or suspended sandbox counts as settled.
 func dot(s gateway.Status) trayicon.RGB {
 	if s.Err != nil {
 		return errorDot
@@ -45,24 +46,40 @@ func dot(s gateway.Status) trayicon.RGB {
 	return okDot
 }
 
+// shapeColours are the colours of the status shapes in a menu.
+type shapeColours struct {
+	ok, busy, error, stopped, suspended trayicon.RGB
+}
+
 // menuShapes are the status shapes of the menu's sandbox lines by state,
 // for a light (false) and a dark (true) menu, in the colours of the design
 // mockups. A menu item image does not follow the menu's appearance, so the
 // menu is rebuilt when the system appearance changes.
 var menuShapes = map[bool]map[gateway.State][]byte{
-	false: statusShapes(
-		trayicon.RGB{R: 0x3e, G: 0x6b, B: 0x00},
-		trayicon.RGB{R: 0xb4, G: 0x56, B: 0x0b},
-		trayicon.RGB{R: 0xc4, G: 0x32, B: 0x1f}),
-	true: statusShapes(okDot, busyDot, errorDot),
+	false: statusShapes(shapeColours{
+		ok:        trayicon.RGB{R: 0x3e, G: 0x6b, B: 0x00},
+		busy:      trayicon.RGB{R: 0xb4, G: 0x56, B: 0x0b},
+		error:     trayicon.RGB{R: 0xc4, G: 0x32, B: 0x1f},
+		stopped:   trayicon.RGB{R: 0x8a, G: 0x8f, B: 0x86},
+		suspended: trayicon.RGB{R: 0x4f, G: 0x5f, B: 0x7a},
+	}),
+	true: statusShapes(shapeColours{
+		ok:        trayicon.RGB{R: 0xc6, G: 0xee, B: 0x5a},
+		busy:      busyDot,
+		error:     errorDot,
+		stopped:   trayicon.RGB{R: 0x8a, G: 0x8f, B: 0x86},
+		suspended: trayicon.RGB{R: 0x8e, G: 0x9c, B: 0xb8},
+	}),
 }
 
 // statusShapes renders the status shape of each state.
-func statusShapes(ok, busy, bad trayicon.RGB) map[gateway.State][]byte {
+func statusShapes(c shapeColours) map[gateway.State][]byte {
 	return map[gateway.State][]byte{
-		gateway.StateOK:    trayicon.StatusShape(trayicon.Circle, ok),
-		gateway.StateBusy:  trayicon.StatusShape(trayicon.Ring, busy),
-		gateway.StateError: trayicon.StatusShape(trayicon.Triangle, bad),
+		gateway.StateOK:        trayicon.StatusShape(trayicon.Circle, c.ok),
+		gateway.StateBusy:      trayicon.StatusShape(trayicon.Ring, c.busy),
+		gateway.StateError:     trayicon.StatusShape(trayicon.Triangle, c.error),
+		gateway.StateStopped:   trayicon.StatusShape(trayicon.Square, c.stopped),
+		gateway.StateSuspended: trayicon.StatusShape(trayicon.PauseBars, c.suspended),
 	}
 }
 

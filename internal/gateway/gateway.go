@@ -74,7 +74,7 @@ type Sandbox struct {
 	State     State
 	// Reason says why the sandbox failed if State is StateError, or what
 	// holds it up if State is StateBusy; it may be empty then. Always empty
-	// if State is StateOK.
+	// otherwise.
 	Reason        string
 	Created       time.Time
 	PolicyVersion uint32
@@ -316,9 +316,11 @@ func fetch(ctx context.Context, sdk v1.ClientInterface) (Info, error) {
 type State string
 
 const (
-	StateOK    State = "ok"    // settled
-	StateBusy  State = "busy"  // between phases
-	StateError State = "error" // failed: phase Error or a rejected configuration
+	StateOK        State = "ok"        // Ready
+	StateBusy      State = "busy"      // between phases
+	StateError     State = "error"     // failed: phase Error or a rejected configuration
+	StateStopped   State = "stopped"   // Stopped or Completed
+	StateSuspended State = "suspended" // Suspended
 )
 
 // stateOf derives the state of a sandbox and its reason from its phase and
@@ -334,8 +336,12 @@ func stateOf(st v1.SandboxStatus) (State, string) {
 			return StateError, cmp.Or(oneLine(c.Message), c.Reason)
 		}
 		return StateError, ""
-	case v1.SandboxReady, v1.SandboxStopped, v1.SandboxCompleted, v1.SandboxSuspended:
+	case v1.SandboxReady:
 		return StateOK, ""
+	case v1.SandboxStopped, v1.SandboxCompleted:
+		return StateStopped, ""
+	case v1.SandboxSuspended:
+		return StateSuspended, ""
 	}
 	// Provisioning, Starting, Stopping, Deleting, Suspending, Unknown
 	for _, c := range st.Conditions {

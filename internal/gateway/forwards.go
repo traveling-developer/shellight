@@ -88,9 +88,10 @@ func StopForward(ctx context.Context, workspace, name string, port int) error {
 	ctx, cancel := context.WithTimeout(ctx, stopTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "forward", "stop", "--workspace", workspace, "--", strconv.Itoa(port), name)
-	// A child that keeps the output pipes open must not hold the call.
+	// A child that keeps the output pipes open must not hold the call, and
+	// does not make a stop fail that exited 0 (ErrWaitDelay).
 	cmd.WaitDelay = time.Second
-	if _, err := cmd.Output(); err != nil {
+	if _, err := cmd.Output(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			// Not wrapped: the dashboard must not read it as a gateway timeout.
 			return errors.New("openshell forward stop did not finish in time")

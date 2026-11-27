@@ -188,13 +188,16 @@ func TestStateOf(t *testing.T) {
 			[]types.SandboxCondition{cond("Ready", "False", "DependenciesNotReady", "")},
 			StateBusy, ""},
 		{"busy without conditions", types.SandboxStopping, nil, StateBusy, ""},
+		{"starting", types.SandboxStarting, nil, StateBusy, ""},
+		{"suspending", types.SandboxSuspending, nil, StateBusy, ""},
+		{"deleting", types.SandboxDeleting, nil, StateBusy, ""},
 		{"unknown phase", types.SandboxUnknown, nil, StateBusy, ""},
 		{"ready ignores conditions", types.SandboxReady,
 			[]types.SandboxCondition{cond("Ready", "False", "Whatever", "not shown")},
 			StateOK, ""},
-		{"stopped", types.SandboxStopped, nil, StateOK, ""},
-		{"completed", types.SandboxCompleted, nil, StateOK, ""},
-		{"suspended", types.SandboxSuspended, nil, StateOK, ""},
+		{"stopped", types.SandboxStopped, nil, StateStopped, ""},
+		{"completed", types.SandboxCompleted, nil, StateStopped, ""},
+		{"suspended", types.SandboxSuspended, nil, StateSuspended, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -14,9 +14,11 @@ import (
 type Shape int
 
 const (
-	Circle   Shape = iota // filled circle: ok
-	Ring                  // dashed ring: busy
-	Triangle              // filled triangle: error
+	Circle    Shape = iota // filled circle: ok
+	Ring                   // dashed ring: busy
+	Triangle               // filled triangle: error
+	Square                 // filled rounded square: stopped
+	PauseBars              // two filled bars: suspended
 )
 
 // shapeSize is the edge of a status shape in pixels: 12 pt at 2x.
@@ -78,9 +80,27 @@ func inShape(shape Shape, x, y float64) bool {
 		return side(x, y, 8, 1.8, 14.6, 13.6) >= 0 &&
 			side(x, y, 14.6, 13.6, 1.4, 13.6) >= 0 &&
 			side(x, y, 1.4, 13.6, 8, 1.8) >= 0
+	case Square:
+		// Rect x 3 y 3, 10 by 10, rx 2.
+		return inRoundedRect(x, y, 3, 3, 10, 10, 2)
+	case PauseBars:
+		// Rects x 3 and x 9.5, y 2.5, 3.5 by 11, rx 1.
+		return inRoundedRect(x, y, 3, 2.5, 3.5, 11, 1) || inRoundedRect(x, y, 9.5, 2.5, 3.5, 11, 1)
 	default:
 		return math.Hypot(x-8, y-8) <= 6
 	}
+}
+
+// inRoundedRect reports whether (x, y) lies inside the rect at (rx, ry) of
+// size w by h with corner radius r.
+func inRoundedRect(x, y, rx, ry, w, h, r float64) bool {
+	if x < rx || x > rx+w || y < ry || y > ry+h {
+		return false
+	}
+	// Distance to the inner rect that the corners are rounded around.
+	dx := math.Max(0, math.Max(rx+r-x, x-(rx+w-r)))
+	dy := math.Max(0, math.Max(ry+r-y, y-(ry+h-r)))
+	return math.Hypot(dx, dy) <= r
 }
 
 // side is positive if (x, y) lies right of the edge (ax,ay)-(bx,by) in a
