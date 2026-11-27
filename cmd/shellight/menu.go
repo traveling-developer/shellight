@@ -80,7 +80,11 @@ func menuGatewayLine(s gateway.Status) string {
 	if mode == "mtls" {
 		mode = "mTLS"
 	}
-	return "Gateway: " + s.Name + " · " + mode
+	line := "Gateway: " + s.Name + " · " + mode
+	if untestedVersion(s.Info.Version, sdkVersion) {
+		line += " · ⚠ untested version"
+	}
+	return line
 }
 
 // versionLine names the shellight build: its version, or the build ID of a

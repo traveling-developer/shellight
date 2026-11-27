@@ -16,8 +16,6 @@
 
   // null until the first answer from Go.
   let status = $state<DashboardStatus | null>(null);
-  // Counts the statuses shown, so the details see a new poll round.
-  let poll = $state(0);
   let selected = $state<SandboxKey | null>(null);
   // The workspace whose view shows instead of a sandbox, or null.
   let selectedWorkspace = $state<string | null>(null);
@@ -57,7 +55,6 @@
   // after a gateway outage) is selected again.
   function apply(s: DashboardStatus) {
     status = s;
-    poll++;
     if (!autoSelected && sandboxes.length > 0) {
       autoSelected = true;
       select(sandboxes[0]);
@@ -125,6 +122,9 @@
   </aside>
 
   <main class="content">
+    {#if status?.versionHint && !status.problem}
+      <p class="busy-box">{status.versionHint}</p>
+    {/if}
     {#if status?.problem}
       <header>
         <h1>{status.problem}</h1>
@@ -164,7 +164,7 @@
         serviceErr={status?.serviceErr ?? ""}
         {proposalIds}
         {forwardKeys}
-        {poll}
+        round={status?.round ?? 0}
       />
     {:else if status}
       <!-- Like the empty detail pane of Mail or Notes, also when the

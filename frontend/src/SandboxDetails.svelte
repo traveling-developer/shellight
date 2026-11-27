@@ -4,6 +4,33 @@
   export function forwardKey(workspace: string, name: string, port: number): string {
     return JSON.stringify([workspace, name, port]);
   }
+
+  // The state of actions lives here, not in an instance, so it outlasts
+  // the details while another view shows; all keys name their sandbox.
+
+  // Per policy proposal ID (chunk IDs are unique on the gateway): busy while
+  // an approve or reject runs, the text of the last failed one until the
+  // next click on that row, and done after it succeeded, so the row leaves
+  // the list before the next poll round confirms it.
+  const busy = $state<Record<string, boolean>>({});
+  const failed = $state<Record<string, string>>({});
+  const done = $state<Record<string, boolean>>({});
+
+  // Per sandbox (workspace/name): busy while "Open shell" runs, and the
+  // text of the last failed one until the next click.
+  const shellBusy = $state<Record<string, boolean>>({});
+  const shellFailed = $state<Record<string, string>>({});
+
+  // Per port forward (forwardKey): busy while "Stop" runs, the text of
+  // the last failed one until the next click on that row, and the last
+  // poll round started before a successful one returned. The row leaves
+  // the list until a later round shows whether the forward still runs:
+  // the CLI also reports success when it found no forward to stop. Go
+  // passes on the round it asks for after a stop even if nothing changed,
+  // so such a round always comes.
+  const stopBusy = $state<Record<string, boolean>>({});
+  const stopFailed = $state<Record<string, string>>({});
+  const stopDone = $state<Record<string, number>>({});
 </script>
 
 <script lang="ts">
@@ -19,8 +46,8 @@
   // reading the policy proposals failed, serviceErr if reading the
   // services failed. proposalIds holds the IDs of the pending policy
   // proposals of all sandboxes, forwardKeys the keys (forwardKey) of the
-  // running port forwards of all sandboxes. poll counts the poll rounds
-  // shown.
+  // running port forwards of all sandboxes. round is the number of the
+  // poll round shown.
   let {
     sandbox,
     forwardErr,
@@ -28,7 +55,7 @@
     serviceErr,
     proposalIds,
     forwardKeys,
-    poll,
+    round,
   }: {
     sandbox: DashboardSandbox;
     forwardErr: string;
@@ -36,18 +63,10 @@
     serviceErr: string;
     proposalIds: Set<string>;
     forwardKeys: Set<string>;
-    poll: number;
+    round: number;
   } = $props();
 
   const services = $derived(sandbox.services ?? []);
-
-  // Per policy proposal ID (chunk IDs are unique on the gateway): busy while
-  // an approve or reject runs, the text of the last failed one until the
-  // next click on that row, and done after it succeeded, so the row leaves
-  // the list before the next poll round confirms it.
-  let busy = $state<Record<string, boolean>>({});
-  let failed = $state<Record<string, string>>({});
-  let done = $state<Record<string, boolean>>({});
 
   const proposals = $derived((sandbox.proposals ?? []).filter((p) => !done[p.id]));
 
@@ -96,11 +115,7 @@
     return () => window.removeEventListener("focus", check);
   });
 
-  // Per sandbox (workspace/name): busy while "Open shell" runs, and the
-  // text of the last failed one until the next click.
   const key = $derived(`${sandbox.workspace}/${sandbox.name}`);
-  let shellBusy = $state<Record<string, boolean>>({});
-  let shellFailed = $state<Record<string, string>>({});
 
   async function openShell() {
     const { workspace, name } = sandbox;
@@ -117,16 +132,6 @@
     }
   }
 
-  // Per port forward (forwardKey): busy while "Stop" runs, the text of
-  // the last failed one until the next click on that row, and the poll
-  // round a successful one started in. The row leaves the list until a
-  // later round shows whether the forward still runs: the CLI also reports
-  // success when it found no forward to stop. Go passes on the round it
-  // runs after a stop even if nothing changed, so that round always comes.
-  let stopBusy = $state<Record<string, boolean>>({});
-  let stopFailed = $state<Record<string, string>>({});
-  let stopDone = $state<Record<string, number>>({});
-
   const forwards = $derived(
     (sandbox.forwards ?? []).filter((f) => !(forwardKey(sandbox.workspace, sandbox.name, f.port) in stopDone)),
   );
@@ -135,8 +140,8 @@
   // forwards that have left the list, also of other sandboxes, so a
   // forward started again on the same port shows up.
   $effect(() => {
-    for (const [k, round] of Object.entries(stopDone)) {
-      if (poll > round) delete stopDone[k];
+    for (const [k, before] of Object.entries(stopDone)) {
+      if (round > before) delete stopDone[k];
     }
     for (const k of Object.keys(stopFailed)) {
       if (!forwardKeys.has(k)) delete stopFailed[k];
@@ -148,15 +153,12 @@
   async function stopForward(port: number) {
     const { workspace, name } = sandbox;
     const k = forwardKey(workspace, name, port);
-    // Taken before the call: the round Go asks for may arrive before the
-    // call returns.
-    const round = poll;
     stopBusy[k] = true;
     delete stopFailed[k];
     try {
-      const err = await Dashboard.StopForward(workspace, name, port);
-      if (err) stopFailed[k] = err;
-      else stopDone[k] = round;
+      const res = await Dashboard.StopForward(workspace, name, port);
+      if (res.error) stopFailed[k] = res.error;
+      else stopDone[k] = res.round;
     } catch (err) {
       stopFailed[k] = `Stop failed: ${err}. Try again.`;
     } finally {

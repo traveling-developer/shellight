@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	v1 "github.com/ai-openshell/sdk-go/openshell/v1"
@@ -31,6 +32,9 @@ type Status struct {
 	AuthMode string // as in the CLI config: mtls, plaintext, none, ...
 	Info     Info
 	Err      error // reading the config, connecting or fetching failed
+	// Round is the number of the poll round, counted from 1 by Poll; 0
+	// outside Poll. It is not part of equal.
+	Round uint64
 	// ForwardErr is set if listing the port forwards failed; the gateway
 	// status is still valid then.
 	ForwardErr error
@@ -88,13 +92,17 @@ type Sandbox struct {
 // action changed what the gateway shows. Poll passes the first result and
 // every change to update, so an open menu is not rebuilt for nothing, and
 // every round started by kick, so whoever kicked sees the round even if
-// nothing changed.
-func Poll(ctx context.Context, kick <-chan struct{}, update func(Status)) {
+// nothing changed. Poll counts the rounds it starts in rounds and sets
+// Round of each: a round numbered above a value read from rounds started
+// after that read.
+func Poll(ctx context.Context, kick <-chan struct{}, rounds *atomic.Uint64, update func(Status)) {
 	var last *Status
 	var h history
 	kicked := false
 	for {
+		round := rounds.Add(1)
 		s := poll(ctx)
+		s.Round = round
 		wait := h.note(&s, time.Now())
 		if last == nil || kicked || !s.equal(*last) {
 			update(s)

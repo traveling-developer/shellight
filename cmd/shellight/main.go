@@ -83,7 +83,7 @@ func main() {
 	var tracker proposalTracker
 	var notes notifier
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
-		go gateway.Poll(ctx, dash.kick, func(s gateway.Status) {
+		go gateway.Poll(ctx, dash.kick, &dash.rounds, func(s gateway.Status) {
 			if ns := tracker.update(s); len(ns) > 0 {
 				go notes.send(ns)
 			}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	v1 "github.com/ai-openshell/sdk-go/openshell/v1"
@@ -40,12 +41,16 @@ type SandboxKey struct {
 
 // DashboardStatus is what the dashboard shows of a poll round.
 type DashboardStatus struct {
-	Gateway    string               `json:"gateway"`  // gateway line if the gateway is reachable
-	Problem    string               `json:"problem"`  // what is wrong with the gateway, else empty
-	Hint       string               `json:"hint"`     // what the user can do about Problem
-	Endpoint   string               `json:"endpoint"` // of the gateway with Problem, if known
-	Detail     string               `json:"detail"`   // the error behind Problem
-	Workspaces []DashboardWorkspace `json:"workspaces"`
+	Gateway  string `json:"gateway"`  // gateway line if the gateway is reachable
+	Problem  string `json:"problem"`  // what is wrong with the gateway, else empty
+	Hint     string `json:"hint"`     // what the user can do about Problem
+	Endpoint string `json:"endpoint"` // of the gateway with Problem, if known
+	Detail   string `json:"detail"`   // the error behind Problem
+	// Round is the number of the poll round shown; 0 before the first.
+	Round uint64 `json:"round"`
+	// VersionHint is the banner about an untested gateway version, else empty.
+	VersionHint string               `json:"versionHint"`
+	Workspaces  []DashboardWorkspace `json:"workspaces"`
 	// ForwardErr is set if listing the port forwards failed; then no
 	// sandbox has forwards.
 	ForwardErr string `json:"forwardErr"`
@@ -124,6 +129,9 @@ type DashboardForward struct {
 // now; s is nil before the first poll result.
 func dashboardStatus(s *gateway.Status, now time.Time) DashboardStatus {
 	ds := DashboardStatus{Workspaces: []DashboardWorkspace{}}
+	if s != nil {
+		ds.Round = s.Round
+	}
 	switch {
 	case s == nil:
 		ds.Problem = connecting
@@ -134,6 +142,7 @@ func dashboardStatus(s *gateway.Status, now time.Time) DashboardStatus {
 		return ds
 	}
 	ds.Gateway = gatewayLine(*s)
+	ds.VersionHint = versionHint(s.Info.Version, sdkVersion)
 	if s.ForwardErr != nil {
 		ds.ForwardErr = s.ForwardErr.Error()
 	}
@@ -242,6 +251,8 @@ type Dashboard struct {
 
 	// kick asks gateway.Poll for a round at once after an action.
 	kick chan struct{}
+	// rounds counts the rounds gateway.Poll has started.
+	rounds atomic.Uint64
 }
 
 // newDashboard returns a dashboard showing "connecting"; set its app before
@@ -283,13 +294,24 @@ func (d *Dashboard) RejectProposal(workspace, name, id string) string {
 	return actionError("Reject", err)
 }
 
+// StopResult is the outcome of StopForward.
+type StopResult struct {
+	// Error says why the stop failed, or is empty on success.
+	Error string `json:"error"`
+	// Round is the last poll round started before the stop returned: only
+	// a status with a higher round shows whether the forward still runs.
+	// The round StopForward asks for is one of them.
+	Round uint64 `json:"round"`
+}
+
 // StopForward stops the running port forward of port to the sandbox
-// workspace/name. It returns why that failed, or "" on success. The
-// command line is never logged.
-func (d *Dashboard) StopForward(workspace, name string, port int) string {
+// workspace/name. The command line is never logged.
+func (d *Dashboard) StopForward(workspace, name string, port int) StopResult {
 	err := gateway.StopForward(context.Background(), workspace, name, port)
+	// Read before the kick, so the round it starts counts above.
+	round := d.rounds.Load()
 	d.refresh()
-	return actionError("Stop", err)
+	return StopResult{Error: actionError("Stop", err), Round: round}
 }
 
 // ShellProblem returns why "Open shell" is unavailable, e.g. Ghostty is
