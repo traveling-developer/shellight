@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Local OpenShell test gateway for development, running on the nested rootless
 # Podman inside the devcontainer. Follows the Podman section of
-# https://docs.nvidia.com/openshell/v0.1.9/how-it-works/gateways/container-deployment.md
+# https://docs.nvidia.com/openshell/v0.1.10/how-it-works/gateways/container-deployment.md
 #
 # State, mTLS bundle and CLI config live in .dev/test-gateway (git ignored).
 # A second gateway without TLS (auth mode plaintext) runs next to it, with its
@@ -23,8 +23,8 @@ EOF
   exit 1
 }
 
-# ghcr.io/nvidia/openshell/gateway:0.1.9, multi-arch index digest (checked 2026-11-22)
-GATEWAY_IMAGE="ghcr.io/nvidia/openshell/gateway:0.1.9@sha256:1fd9e1e807990e66c9486a28d3ce9d649fd7528df48d0e830d2de2148b52dfe5"
+# quay.io/ai-openshell/gateway:0.1.10, multi-arch index digest (checked 2026-11-27)
+GATEWAY_IMAGE="quay.io/ai-openshell/gateway:0.1.10@sha256:9ee945079d1f9b784d59232ba38e133b9b2797b821dc5cadb4abfccb51902f1d"
 CONTAINER_NAME="shellight-test-gateway"
 GATEWAY_NAME="shellight-test"
 # Same port inside and outside: sandbox supervisors call back to 127.0.0.1:<port>.
@@ -273,6 +273,10 @@ cmd_propose() {
       os sandbox get "$PROPOSE_SANDBOX" >/dev/null 2>&1 || break
       sleep 1
     done
+    # The provider cannot be deleted while the sandbox still uses it.
+    if os sandbox get "$PROPOSE_SANDBOX" >/dev/null 2>&1; then
+      die "sandbox $PROPOSE_SANDBOX not deleted within 30 s; try again"
+    fi
   fi
   recreate_provider
   log "creating sandbox $PROPOSE_SANDBOX"
