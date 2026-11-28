@@ -11,10 +11,15 @@ proposals and react to them, without replacing the `openshell` CLI.
 - **Menu bar:** gateway status, sandboxes with their phase, running port
   forwards.
 - **Dashboard:** a window with the sandboxes grouped by workspace, updated
-  live; sandbox details, policy proposals to approve or reject, services,
-  providers and settings are planned.
-- **Notifications:** new policy proposals, bundled per sandbox; sandboxes
-  that fail or disappear (planned).
+  live. Per sandbox: details, port forwards (open, stop), services,
+  providers, policy proposals to approve or reject, and "Open shell".
+  Workspaces list their providers and credential expiry.
+- **Planned for 0.1.0:** stop, start and restart a sandbox; policy
+  proposals grouped by destination with reject notes and revoke; the
+  sandbox's logs and its read-only policy; gateway details; settings
+  (terminal, glyph colour, start at login); notifications for sandboxes that
+  fail or disappear; gateway restart.
+- **Notifications:** new policy proposals, bundled per sandbox.
 
 ## Requirements
 
