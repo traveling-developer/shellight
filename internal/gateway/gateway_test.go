@@ -19,12 +19,14 @@ import (
 func TestFetch(t *testing.T) {
 	created := time.Date(2026, 11, 8, 14, 20, 0, 0, time.UTC)
 	f := fake.NewClient(fake.WithGatewayInfo(&types.GatewayInfo{
+		Status:         types.ServiceStatusHealthy,
 		Version:        "0.1.8",
 		ComputeDrivers: []types.ComputeDriverInfo{{Name: "podman"}},
 	}))
 	f.AddSandbox("default", &types.Sandbox{
 		Name: "ok", Workspace: "default", CreatedAt: created,
-		Spec:   types.SandboxSpec{Providers: []string{"github", "anthropic"}},
+		Spec: types.SandboxSpec{Providers: []string{"github", "anthropic"},
+			Template: &types.SandboxTemplate{Image: "ghcr.io/example/web:3"}},
 		Status: types.SandboxStatus{Phase: types.SandboxReady, CurrentPolicyVersion: 2},
 	})
 	// As the test gateway reports a sandbox whose main process failed.
@@ -49,11 +51,12 @@ func TestFetch(t *testing.T) {
 	}
 	want := Info{
 		Version: "0.1.8",
+		Health:  "Healthy",
 		Drivers: []string{"podman"},
 		Sandboxes: []Sandbox{ // sorted by workspace, then name
 			{Name: "another", Workspace: "default", Phase: "Provisioning", State: StateBusy, Created: created},
 			{Name: "ok", Workspace: "default", Phase: "Ready", State: StateOK, Created: created, PolicyVersion: 2,
-				Providers: []string{"github", "anthropic"}},
+				Image: "ghcr.io/example/web:3", Providers: []string{"github", "anthropic"}},
 			{Name: "broken", Workspace: "team", Phase: "Error", State: StateError, Created: created, PolicyVersion: 1,
 				Reason: "Canonical main process exited with status 3"},
 		},
@@ -300,6 +303,12 @@ func TestLive(t *testing.T) {
 	}
 	if !hasService(s, "web") {
 		t.Error("no sandbox has an exposed service web with a URL; run scripts/test-gateway.sh propose")
+	}
+	if s.Info.Health != "Healthy" {
+		t.Errorf("health = %q, want Healthy", s.Info.Health)
+	}
+	if !slices.ContainsFunc(s.Info.Sandboxes, func(sb Sandbox) bool { return sb.Image != "" }) {
+		t.Error("no sandbox names its image")
 	}
 	if !usesProvider(s, "proptest-key") {
 		t.Error("no sandbox uses a listed provider proptest-key of its workspace; run scripts/test-gateway.sh propose")

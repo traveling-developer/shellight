@@ -34,6 +34,13 @@
   /* Status shapes of a stopped (also completed) and a suspended sandbox */
   --stopped: #8a8f86;
   --suspended: #4f5f7a;
+  /* The card of pending policy proposals in the Overview */
+  --card-bg: #eef8cc;
+  --card-border: #d3ec85;
+  /* The gateway health dot of the sidebar head, as on the tray icon; busy
+     and error are the sandbox state colours */
+  --health-ok: #8dc21a;
+  --health-none: #9a9e95;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -63,6 +70,10 @@
     --button-border: #474c55;
     --stopped: #8a8f86;
     --suspended: #8e9cb8;
+    --card-bg: #313922;
+    --card-border: #4a5924;
+    --health-ok: #b8e62a;
+    --health-none: #9a9e95;
   }
 }
 
@@ -106,4 +117,48 @@ body {
 .note-box {
   background: var(--sidebar-bg);
   color: var(--text-subtitle);
+}
+
+/* Building blocks of the views in the content pane: a section with its
+   title, and a framed list. */
+.content section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.content section > h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.content section > h2 .count {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.content .framed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--separator);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.content .framed li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 14px;
+}
+
+.content .framed li + li {
+  border-top: 1px solid var(--separator);
 }

@@ -224,3 +224,17 @@ func TestEdgeLines(t *testing.T) {
 		})
 	}
 }
+
+func TestHealthState(t *testing.T) {
+	for health, want := range map[string]string{
+		"Healthy":   "ok",
+		"Degraded":  "busy",
+		"Unhealthy": "error",
+		"Unknown":   "none",
+		"":          "none", // a gateway that sends no status
+	} {
+		if got := healthState(health); got != want {
+			t.Errorf("healthState(%q) = %q, want %q", health, got, want)
+		}
+	}
+}

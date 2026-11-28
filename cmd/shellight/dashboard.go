@@ -41,11 +41,11 @@ type SandboxKey struct {
 
 // DashboardStatus is what the dashboard shows of a poll round.
 type DashboardStatus struct {
-	Gateway  string `json:"gateway"`  // gateway line if the gateway is reachable
-	Problem  string `json:"problem"`  // what is wrong with the gateway, else empty
-	Hint     string `json:"hint"`     // what the user can do about Problem
-	Endpoint string `json:"endpoint"` // of the gateway with Problem, if known
-	Detail   string `json:"detail"`   // the error behind Problem
+	Gateway  DashboardGateway `json:"gateway"`
+	Problem  string           `json:"problem"`  // what is wrong with the gateway, else empty
+	Hint     string           `json:"hint"`     // what the user can do about Problem
+	Endpoint string           `json:"endpoint"` // of the gateway with Problem, if known
+	Detail   string           `json:"detail"`   // the error behind Problem
 	// Round is the number of the poll round shown; 0 before the first.
 	Round uint64 `json:"round"`
 	// VersionHint is the banner about an untested gateway version, else empty.
@@ -63,6 +63,19 @@ type DashboardStatus struct {
 	// ProviderErr is set if reading the providers failed; then no
 	// workspace has providers.
 	ProviderErr string `json:"providerErr"`
+}
+
+// DashboardGateway is the active gateway in the sidebar head. Only Name is
+// set while the gateway has a Problem, and only if it is known.
+type DashboardGateway struct {
+	Name string `json:"name"`
+	// Health is Healthy, Degraded, Unhealthy or Unknown.
+	Health string `json:"health"`
+	// HealthState picks the colour of Health: ok, busy, error, or none for
+	// no result yet.
+	HealthState string `json:"healthState"`
+	Version     string `json:"version"`  // without a leading "v"
+	AuthMode    string `json:"authMode"` // mTLS, plaintext or none
 }
 
 // DashboardWorkspace is a workspace with its sandboxes and its providers,
@@ -91,7 +104,8 @@ type DashboardSandbox struct {
 	Phase         string             `json:"phase"`
 	State         string             `json:"state"`   // ok, busy, error, stopped or suspended: its status shape
 	Reason        string             `json:"reason"`  // why it failed (error) or what holds it up (busy), else empty
-	Created       string             `json:"created"` // e.g. "Today, 09:12"
+	Image         string             `json:"image"`   // of its template, else empty
+	Created       string             `json:"created"` // RFC 3339; the dashboard formats it
 	PolicyVersion uint32             `json:"policyVersion"`
 	Forwards      []DashboardForward `json:"forwards"` // running ones, sorted by port
 	// Proposals are the pending policy proposals, newest first.
@@ -112,6 +126,7 @@ type DashboardProposal struct {
 	ID               string   `json:"id"`
 	Endpoints        []string `json:"endpoints"` // host:port
 	Binary           string   `json:"binary"`
+	Created          string   `json:"created"`          // RFC 3339
 	SecurityNotes    string   `json:"securityNotes"`    // empty if none
 	ApplicationError string   `json:"applicationError"` // why the gateway cannot apply it, else empty
 	ReviewToken      string   `json:"reviewToken"`      // pass it back to ApproveProposal
@@ -137,11 +152,18 @@ func dashboardStatus(s *gateway.Status, now time.Time) DashboardStatus {
 		ds.Problem = connecting
 		return ds
 	case s.Err != nil:
+		ds.Gateway.Name = s.Name
 		ds.Problem, ds.Hint = edgeLines(*s, now)
 		ds.Endpoint, ds.Detail = s.Endpoint, s.Err.Error()
 		return ds
 	}
-	ds.Gateway = gatewayLine(*s)
+	ds.Gateway = DashboardGateway{
+		Name:        s.Name,
+		Health:      cmp.Or(s.Info.Health, string(v1.ServiceStatusUnknown)),
+		HealthState: healthState(s.Info.Health),
+		Version:     s.Info.Version,
+		AuthMode:    authLabel(s.AuthMode),
+	}
 	ds.VersionHint = versionHint(s.Info.Version, sdkVersion)
 	if s.ForwardErr != nil {
 		ds.ForwardErr = s.ForwardErr.Error()
@@ -167,7 +189,7 @@ func dashboardStatus(s *gateway.Status, now time.Time) DashboardStatus {
 	}
 	for _, sb := range s.Info.Sandboxes { // sorted by workspace, then name
 		ws := workspace(sb.Workspace)
-		ws.Sandboxes = append(ws.Sandboxes, dashboardSandbox(sb, now))
+		ws.Sandboxes = append(ws.Sandboxes, dashboardSandbox(sb))
 	}
 	for _, p := range s.Info.Providers { // sorted by workspace, then name
 		ws := workspace(p.Workspace)
@@ -178,21 +200,27 @@ func dashboardStatus(s *gateway.Status, now time.Time) DashboardStatus {
 }
 
 func dashboardProvider(p gateway.Provider) DashboardProvider {
-	d := DashboardProvider{Name: p.Name, Type: p.Type}
-	if !p.ExpiresAt.IsZero() {
-		d.ExpiresAt = p.ExpiresAt.UTC().Format(time.RFC3339)
-	}
-	return d
+	return DashboardProvider{Name: p.Name, Type: p.Type, ExpiresAt: rfc3339(p.ExpiresAt)}
 }
 
-func dashboardSandbox(sb gateway.Sandbox, now time.Time) DashboardSandbox {
+// rfc3339 formats t for the dashboard, which shows it in local time; a zero
+// t is empty.
+func rfc3339(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+func dashboardSandbox(sb gateway.Sandbox) DashboardSandbox {
 	d := DashboardSandbox{
 		Name:          sb.Name,
 		Workspace:     sb.Workspace,
 		Phase:         sb.Phase,
 		State:         string(sb.State),
 		Reason:        sb.Reason,
-		Created:       createdLabel(sb.Created, now),
+		Image:         sb.Image,
+		Created:       rfc3339(sb.Created),
 		PolicyVersion: sb.PolicyVersion,
 		Providers:     sb.Providers,
 	}
@@ -205,6 +233,7 @@ func dashboardSandbox(sb gateway.Sandbox, now time.Time) DashboardSandbox {
 			ID:               p.ID,
 			Endpoints:        p.Endpoints,
 			Binary:           p.Binary,
+			Created:          rfc3339(p.Created),
 			SecurityNotes:    p.SecurityNotes,
 			ApplicationError: p.ApplicationError,
 			ReviewToken:      p.ReviewToken,
@@ -216,7 +245,7 @@ func dashboardSandbox(sb gateway.Sandbox, now time.Time) DashboardSandbox {
 	return d
 }
 
-// createdLabel formats a created time in now's time zone: "Today, 09:12",
+// createdLabel formats a time in now's time zone: "Today, 09:12",
 // "Yesterday, 18:40", "3 Nov, 09:12", or "3 Nov 2025, 09:12" if not in
 // now's year.
 func createdLabel(t, now time.Time) string {

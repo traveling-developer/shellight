@@ -10,7 +10,9 @@
     type DashboardStatus,
     type SandboxKey,
   } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
-  import SandboxDetails, { forwardKey } from "./SandboxDetails.svelte";
+  import { forwardKey } from "./Overview.svelte";
+  import { pendingProposals } from "./Proposals.svelte";
+  import SandboxDetails, { type Tab } from "./SandboxDetails.svelte";
   import StatusShape from "./StatusShape.svelte";
   import WorkspaceDetails from "./WorkspaceDetails.svelte";
 
@@ -19,12 +21,26 @@
   let selected = $state<SandboxKey | null>(null);
   // The workspace whose view shows instead of a sandbox, or null.
   let selectedWorkspace = $state<string | null>(null);
+  // The tab of the selected sandbox. It is not remembered: every selection
+  // opens Overview.
+  let tab = $state<Tab>("overview");
   // The first sandbox is selected once, when the first sandboxes arrive,
   // unless the menu asked for a sandbox.
   let autoSelected = false;
 
   const sandboxes = $derived((status?.workspaces ?? []).flatMap((ws) => ws.sandboxes ?? []));
   const selectedSandbox = $derived(sandboxes.find((sb) => isSelected(sb)) ?? null);
+  // The providers of the selected sandbox's workspace.
+  const workspaceProviders = $derived(
+    (status?.workspaces ?? []).find((ws) => ws.name === selectedSandbox?.workspace)?.providers ?? [],
+  );
+  // The sidebar head's line below the gateway name; empty while the gateway
+  // has a problem.
+  const gatewayLine = $derived.by(() => {
+    if (!status || status.problem) return "";
+    const gw = status.gateway;
+    return [gw.health, gw.version && `v${gw.version}`, gw.authMode].filter(Boolean).join(" · ");
+  });
   const shownWorkspace = $derived(
     selectedWorkspace === null ? null : ((status?.workspaces ?? []).find((ws) => ws.name === selectedWorkspace) ?? null),
   );
@@ -40,12 +56,14 @@
   }
 
   function select(sb: DashboardSandbox) {
+    tab = "overview";
     selectedWorkspace = null;
     selected = { workspace: sb.workspace, name: sb.name };
   }
 
   function selectWorkspace(name: string) {
     autoSelected = true;
+    tab = "overview";
     selected = null;
     selectedWorkspace = name;
   }
@@ -75,6 +93,7 @@
   // A sandbox clicked in the menu: the same order as for the status.
   function selectKey(key: SandboxKey) {
     autoSelected = true;
+    tab = "overview";
     selectedWorkspace = null;
     selected = { workspace: key.workspace, name: key.name };
   }
@@ -92,6 +111,21 @@
   <aside class="sidebar">
     <!-- Room for the traffic lights; the window is dragged by it. -->
     <div class="titlebar"></div>
+    <!-- The active gateway: its name, or "-" while it is not known; the
+         dot takes the colour of its health. -->
+    <div class="gateway">
+      <svg width="26" height="26" viewBox="0 0 31 30" aria-hidden="true">
+        <rect x="2" y="3" width="26" height="24" rx="7" />
+        <path d="M12.5 11.5l4 3.5-4 3.5" />
+        <circle class={status?.gateway.healthState || "none"} cx="23.3" cy="22.3" r="5" />
+      </svg>
+      <span class="gateway-text">
+        <span class="gateway-name">{status?.gateway.name || "-"}</span>
+        {#if gatewayLine}
+          <span class="gateway-line">{gatewayLine}</span>
+        {/if}
+      </span>
+    </div>
     <nav>
       {#if status && !status.problem}
         {#each status.workspaces ?? [] as ws (ws.name)}
@@ -107,8 +141,8 @@
                   <StatusShape state={sb.state} />
                   <span class="name">{sb.name}</span>
                   <span class="phase" class:error={sb.state === "error"}>{sb.phase}</span>
-                  {#if sb.proposals?.length}
-                    <span class="badge" title="Pending policy proposals">{sb.proposals.length}</span>
+                  {#if pendingProposals(sb).length}
+                    <span class="badge" title="Pending policy proposals">{pendingProposals(sb).length}</span>
                   {/if}
                 </button>
               </li>
@@ -154,17 +188,23 @@
           providerErr={status.providerErr}
         />
       {:else if status}
-        <p class="placeholder">No workspace selected</p>
+        <!-- The selection is kept, like that of a sandbox that is gone, so
+             the view is back when the workspace is. -->
+        <p class="placeholder">Workspace {selectedWorkspace} no longer exists</p>
       {/if}
     {:else if selectedSandbox}
       <SandboxDetails
         sandbox={selectedSandbox}
+        bind:tab
+        {workspaceProviders}
         forwardErr={status?.forwardErr ?? ""}
         proposalErr={status?.proposalErr ?? ""}
         serviceErr={status?.serviceErr ?? ""}
+        providerErr={status?.providerErr ?? ""}
         {proposalIds}
         {forwardKeys}
         round={status?.round ?? 0}
+        onWorkspace={() => selectWorkspace(selectedSandbox.workspace)}
       />
     {:else if status}
       <!-- Like the empty detail pane of Mail or Notes, also when the
@@ -192,6 +232,67 @@
     flex: none;
     height: 40px;
     --wails-draggable: drag;
+  }
+
+  .gateway {
+    flex: none;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: 0 10px 8px;
+    padding: 8px;
+    border: 1px solid var(--separator);
+    border-radius: 8px;
+    background: var(--content-bg);
+  }
+
+  .gateway svg {
+    flex: none;
+    fill: none;
+    stroke: var(--text);
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* The tray icon's dot colours (docs/design/README.md). */
+  .gateway circle {
+    stroke: none;
+    fill: var(--health-none);
+  }
+
+  .gateway circle.ok {
+    fill: var(--health-ok);
+  }
+
+  .gateway circle.busy {
+    fill: var(--busy);
+  }
+
+  .gateway circle.error {
+    fill: var(--error);
+  }
+
+  .gateway-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .gateway-name {
+    font-weight: 700;
+  }
+
+  .gateway-line {
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+
+  .gateway-name,
+  .gateway-line {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   nav {
@@ -300,9 +401,9 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 22px;
+    gap: 20px;
     overflow-y: auto;
-    padding: 22px 28px 28px;
+    padding: 20px 28px 28px;
   }
 
   .placeholder {

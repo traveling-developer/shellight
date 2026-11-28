@@ -60,7 +60,10 @@ type Status struct {
 
 // Info is what shellight shows about the gateway.
 type Info struct {
-	Version   string
+	Version string
+	// Health is the gateway's own health: Healthy, Degraded, Unhealthy or
+	// Unknown.
+	Health    string
 	Drivers   []string   // compute drivers
 	Sandboxes []Sandbox  // sorted by workspace, then name
 	Providers []Provider // sorted by workspace, then name
@@ -76,6 +79,7 @@ type Sandbox struct {
 	// holds it up if State is StateBusy; it may be empty then. Always empty
 	// otherwise.
 	Reason        string
+	Image         string // of its template; empty if the gateway names none
 	Created       time.Time
 	PolicyVersion uint32
 	Forwards      []Forward        // running ones, sorted by port
@@ -288,18 +292,23 @@ func fetch(ctx context.Context, sdk v1.ClientInterface) (Info, error) {
 		return Info{}, fmt.Errorf("sandboxes: %w", err)
 	}
 
-	info := Info{Version: gi.Version}
+	info := Info{Version: gi.Version, Health: string(gi.Status)}
 	for _, d := range gi.ComputeDrivers {
 		info.Drivers = append(info.Drivers, d.Name)
 	}
 	for _, s := range sbs {
 		state, reason := stateOf(s.Status)
+		image := ""
+		if s.Spec.Template != nil {
+			image = s.Spec.Template.Image
+		}
 		info.Sandboxes = append(info.Sandboxes, Sandbox{
 			Name:          s.Name,
 			Workspace:     s.Workspace,
 			Phase:         string(s.Status.Phase),
 			State:         state,
 			Reason:        reason,
+			Image:         image,
 			Created:       s.CreatedAt,
 			PolicyVersion: s.Status.CurrentPolicyVersion,
 			Providers:     s.Spec.Providers,

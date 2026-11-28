@@ -14,18 +14,20 @@ import (
 
 func TestDashboardStatus(t *testing.T) {
 	now := time.Date(2026, 11, 11, 10, 0, 0, 0, time.Local)
-	reachable := gateway.Status{Name: "gw", ForwardErr: errors.New("openshell forward list: exit status 1"),
+	cet := time.FixedZone("CET", 3600)
+	reachable := gateway.Status{Name: "gw", AuthMode: "mtls", ForwardErr: errors.New("openshell forward list: exit status 1"),
 		ProposalErr: errors.New("policy draft of default/b: unavailable"),
 		ServiceErr:  errors.New("services: unavailable"), Info: gateway.Info{
-			Version: "0.1.8",
+			Version: "0.1.8", Health: "Healthy",
 			Drivers: []string{"podman"},
 			Sandboxes: []gateway.Sandbox{ // sorted by workspace, then name
 				{Name: "a", Workspace: "default", Phase: "Ready", State: gateway.StateOK, PolicyVersion: 7,
-					Created:  time.Date(2026, 11, 11, 9, 12, 0, 0, time.Local),
+					Image:    "ghcr.io/example/web:3",
+					Created:  time.Date(2026, 11, 11, 9, 12, 0, 0, cet),
 					Forwards: []gateway.Forward{{Bind: "127.0.0.1", Port: 5173}},
 					Proposals: []gateway.PolicyProposal{
 						{ID: "c2", Endpoints: []string{"pypi.org:443"}, Binary: "/usr/bin/python3", Supersedes: "c0",
-							Created:       time.Date(2026, 11, 11, 9, 30, 0, 0, time.Local),
+							Created:       time.Date(2026, 11, 11, 9, 30, 0, 0, cet),
 							SecurityNotes: "Destination is a package registry.", ApplicationError: "policy version changed"},
 						{ID: "c1", Endpoints: []string{"ports.ubuntu.com:80"}, Binary: "/usr/lib/apt/methods/http", ReviewToken: "9369a70aac1c"},
 					},
@@ -35,26 +37,29 @@ func TestDashboardStatus(t *testing.T) {
 					}},
 				{Name: "b", Workspace: "default", Phase: "Starting", State: gateway.StateBusy, PolicyVersion: 1,
 					Reason:  "Canonical main process exited; restart 3 scheduled in 40 seconds",
-					Created: time.Date(2026, 11, 3, 9, 12, 0, 0, time.Local)},
+					Created: time.Date(2026, 11, 3, 9, 12, 0, 0, cet)},
 				{Name: "c", Workspace: "team", Phase: "Provisioning", State: gateway.StateError, PolicyVersion: 2,
 					Reason:  "credentialed endpoint api.example.com:443 requires L7 inspection",
-					Created: time.Date(2026, 11, 10, 18, 40, 0, 0, time.Local)},
+					Created: time.Date(2026, 11, 10, 18, 40, 0, 0, cet)},
 			},
 		}}
 
-	expires := time.Date(2026, 11, 11, 20, 0, 0, 0, time.FixedZone("CET", 3600))
-	withProviders := gateway.Status{Name: "gw", Info: gateway.Info{
-		Version: "0.1.8",
+	expires := time.Date(2026, 11, 11, 20, 0, 0, 0, cet)
+	withProviders := gateway.Status{Name: "gw", AuthMode: "mtls", Info: gateway.Info{
+		Version: "0.1.8", Health: "Healthy",
 		Drivers: []string{"podman"},
 		Sandboxes: []gateway.Sandbox{
 			{Name: "a", Workspace: "team", Phase: "Ready", State: gateway.StateOK, PolicyVersion: 1,
-				Created: now, Providers: []string{"github", "anthropic"}},
+				Created: time.Date(2026, 11, 11, 10, 0, 0, 0, cet), Providers: []string{"github", "anthropic"}},
 		},
 		Providers: []gateway.Provider{ // sorted by workspace, then name
 			{Name: "anthropic", Workspace: "default", Type: "anthropic"},
 			{Name: "github", Workspace: "team", Type: "github", ExpiresAt: expires},
 		},
 	}}
+
+	// What the sidebar head shows of the reachable gateways above.
+	gw := DashboardGateway{Name: "gw", Health: "Healthy", HealthState: "ok", Version: "0.1.8", AuthMode: "mTLS"}
 
 	tests := []struct {
 		name string
@@ -65,38 +70,39 @@ func TestDashboardStatus(t *testing.T) {
 			DashboardStatus{Problem: "Gateway: connecting…", Workspaces: []DashboardWorkspace{}}},
 		{"unreachable", &gateway.Status{Name: "gw", Endpoint: "https://127.0.0.1:17690", Err: errors.New("connection refused"),
 			LastSeen: time.Date(2026, 11, 11, 9, 58, 0, 0, time.Local), Retry: 30 * time.Second},
-			DashboardStatus{Problem: "Gateway: gw unreachable", Hint: "Last seen 09:58 · retrying every 30 s",
+			DashboardStatus{Gateway: DashboardGateway{Name: "gw"}, Problem: "Gateway: gw unreachable", Hint: "Last seen 09:58 · retrying every 30 s",
 				Endpoint: "https://127.0.0.1:17690", Detail: "connection refused", Workspaces: []DashboardWorkspace{}}},
 		{"not configured", &gateway.Status{Err: errors.New("gateway config: no active gateway")},
 			DashboardStatus{Problem: "Gateway: not configured", Hint: "Set one up with the openshell CLI",
 				Detail: "gateway config: no active gateway", Workspaces: []DashboardWorkspace{}}},
-		{"no sandboxes", &gateway.Status{Name: "gw", Info: gateway.Info{Version: "0.1.8", Drivers: []string{"podman"}}},
-			DashboardStatus{Gateway: "Gateway: gw · 0.1.8 · podman", Workspaces: []DashboardWorkspace{}}},
+		{"no sandboxes", &gateway.Status{Name: "gw", AuthMode: "mtls", Info: gateway.Info{Version: "0.1.8", Health: "Healthy", Drivers: []string{"podman"}}},
+			DashboardStatus{Gateway: gw, Workspaces: []DashboardWorkspace{}}},
 		{"providers", &withProviders, DashboardStatus{
-			Gateway: "Gateway: gw · 0.1.8 · podman",
+			Gateway: gw,
 			Workspaces: []DashboardWorkspace{ // also those with providers only
 				{Name: "default", Providers: []DashboardProvider{{Name: "anthropic", Type: "anthropic"}}},
 				{Name: "team",
 					Sandboxes: []DashboardSandbox{{Name: "a", Workspace: "team", Phase: "Ready", State: "ok",
-						Created: "Today, 10:00", PolicyVersion: 1, Providers: []string{"github", "anthropic"}}},
+						Created: "2026-11-11T09:00:00Z", PolicyVersion: 1, Providers: []string{"github", "anthropic"}}},
 					Providers: []DashboardProvider{{Name: "github", Type: "github", ExpiresAt: "2026-11-11T19:00:00Z"}}},
 			},
 		}},
-		{"provider error", &gateway.Status{Name: "gw", ProviderErr: errors.New("providers: unavailable"),
-			Info: gateway.Info{Version: "0.1.8", Drivers: []string{"podman"}}},
-			DashboardStatus{Gateway: "Gateway: gw · 0.1.8 · podman", ProviderErr: "providers: unavailable",
+		{"provider error", &gateway.Status{Name: "gw", AuthMode: "mtls", ProviderErr: errors.New("providers: unavailable"),
+			Info: gateway.Info{Version: "0.1.8", Health: "Healthy", Drivers: []string{"podman"}}},
+			DashboardStatus{Gateway: gw, ProviderErr: "providers: unavailable",
 				Workspaces: []DashboardWorkspace{}}},
 		{"grouped by workspace", &reachable, DashboardStatus{
-			Gateway:     "Gateway: gw · 0.1.8 · podman",
+			Gateway:     gw,
 			ForwardErr:  "openshell forward list: exit status 1",
 			ProposalErr: "policy draft of default/b: unavailable",
 			ServiceErr:  "services: unavailable",
 			Workspaces: []DashboardWorkspace{
 				{Name: "default", Sandboxes: []DashboardSandbox{
-					{Name: "a", Workspace: "default", Phase: "Ready", State: "ok", Created: "Today, 09:12", PolicyVersion: 7,
+					{Name: "a", Workspace: "default", Phase: "Ready", State: "ok", Image: "ghcr.io/example/web:3",
+						Created: "2026-11-11T08:12:00Z", PolicyVersion: 7,
 						Forwards: []DashboardForward{{HostPort: "localhost:5173", URL: "http://localhost:5173", Port: 5173}},
 						Proposals: []DashboardProposal{
-							{ID: "c2", Endpoints: []string{"pypi.org:443"}, Binary: "/usr/bin/python3",
+							{ID: "c2", Endpoints: []string{"pypi.org:443"}, Binary: "/usr/bin/python3", Created: "2026-11-11T08:30:00Z",
 								SecurityNotes: "Destination is a package registry.", ApplicationError: "policy version changed"},
 							{ID: "c1", Endpoints: []string{"ports.ubuntu.com:80"}, Binary: "/usr/lib/apt/methods/http",
 								ReviewToken: "9369a70aac1c"},
@@ -105,11 +111,11 @@ func TestDashboardStatus(t *testing.T) {
 							{Name: "-", URL: "https://default--a.openshell.localhost:17690/"},
 							{Name: "web", URL: "https://default--a--web.openshell.localhost:17690/"},
 						}},
-					{Name: "b", Workspace: "default", Phase: "Starting", State: "busy", Created: "3 Nov, 09:12", PolicyVersion: 1,
+					{Name: "b", Workspace: "default", Phase: "Starting", State: "busy", Created: "2026-11-03T08:12:00Z", PolicyVersion: 1,
 						Reason: "Canonical main process exited; restart 3 scheduled in 40 seconds"},
 				}},
 				{Name: "team", Sandboxes: []DashboardSandbox{
-					{Name: "c", Workspace: "team", Phase: "Provisioning", State: "error", Created: "Yesterday, 18:40", PolicyVersion: 2,
+					{Name: "c", Workspace: "team", Phase: "Provisioning", State: "error", Created: "2026-11-10T17:40:00Z", PolicyVersion: 2,
 						Reason: "credentialed endpoint api.example.com:443 requires L7 inspection"},
 				}},
 			},

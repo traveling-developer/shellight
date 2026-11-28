@@ -1,48 +1,5 @@
-<script lang="ts" module>
-  const minute = 60_000;
-  const hour = 60 * minute;
-  const day = 24 * hour;
-
-  // The full expiry time in the tooltip, like the sandbox's created time:
-  // "24 Nov 2026, 14:00".
-  const fullTime = new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-
-  // span says how long ms is in its largest whole unit: "12 min", "5 h",
-  // "3 d"; at least 1 min.
-  function span(ms: number): string {
-    if (ms < hour) return `${Math.max(1, Math.floor(ms / minute))} min`;
-    if (ms < 2 * day) return `${Math.floor(ms / hour)} h`;
-    return `${Math.floor(ms / day)} d`;
-  }
-
-  export type Expiry = {
-    text: string;
-    // expired: past; soon: within 24 h; empty otherwise.
-    level: "" | "soon" | "expired";
-    title: string; // the full time, empty if none
-  };
-
-  // expiry describes the first credential expiry at (RFC 3339, empty for
-  // none) at the time now (ms since the epoch).
-  export function expiry(at: string, now: number): Expiry {
-    if (!at) return { text: "no expiry", level: "", title: "" };
-    const t = Date.parse(at);
-    if (Number.isNaN(t)) return { text: at, level: "", title: "" };
-    const title = fullTime.format(t);
-    const left = t - now;
-    if (left <= 0) return { text: `expired ${span(-left)} ago`, level: "expired", title };
-    return { text: `expires in ${span(left)}`, level: left < day ? "soon" : "", title };
-  }
-</script>
-
 <script lang="ts">
+  import { expiry } from "./time";
   import type { DashboardWorkspace } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
 
   // providerErr is set if reading the providers failed.

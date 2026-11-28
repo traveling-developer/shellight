@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	v1 "github.com/ai-openshell/sdk-go/openshell/v1"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/traveling-developer/shellight/internal/gateway"
@@ -86,18 +88,32 @@ func statusShapes(c shapeColours) map[gateway.State][]byte {
 // connecting is the gateway line before the first poll result.
 const connecting = "Gateway: connecting…"
 
-// gatewayLine is the dashboard's gateway line of a reachable gateway.
-func gatewayLine(s gateway.Status) string {
-	return fmt.Sprintf("Gateway: %s · %s · %s", s.Name, s.Info.Version, strings.Join(s.Info.Drivers, ", "))
+// authLabel is an auth mode of the CLI config as shellight writes it.
+func authLabel(mode string) string {
+	if mode == "mtls" {
+		return "mTLS"
+	}
+	return mode
+}
+
+// healthState sorts a gateway health into the state that picks its shape
+// and colour: Healthy ok, Degraded busy, Unhealthy error; "none" for Unknown
+// and anything else, i.e. no result yet.
+func healthState(health string) string {
+	switch v1.ServiceStatus(health) {
+	case v1.ServiceStatusHealthy:
+		return string(gateway.StateOK)
+	case v1.ServiceStatusDegraded:
+		return string(gateway.StateBusy)
+	case v1.ServiceStatusUnhealthy:
+		return string(gateway.StateError)
+	}
+	return "none"
 }
 
 // menuGatewayLine is the menu's gateway line of a reachable gateway.
 func menuGatewayLine(s gateway.Status) string {
-	mode := s.AuthMode
-	if mode == "mtls" {
-		mode = "mTLS"
-	}
-	line := "Gateway: " + s.Name + " · " + mode
+	line := "Gateway: " + s.Name + " · " + authLabel(s.AuthMode)
 	if untestedVersion(s.Info.Version, sdkVersion) {
 		line += " · ⚠ untested version"
 	}
