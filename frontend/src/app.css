@@ -37,6 +37,8 @@
   /* The card of pending policy proposals in the Overview */
   --card-bg: #eef8cc;
   --card-border: #d3ec85;
+  /* The proposal shown in the detail panel of the Proposals tab */
+  --row-selected-bg: #f4fae0;
   /* The gateway health dot of the sidebar head, as on the tray icon; busy
      and error are the sandbox state colours */
   --health-ok: #8dc21a;
@@ -72,6 +74,8 @@
     --suspended: #8e9cb8;
     --card-bg: #313922;
     --card-border: #4a5924;
+    /* Not in the design: between the content background and the card */
+    --row-selected-bg: #262b20;
     --health-ok: #b8e62a;
     --health-none: #9a9e95;
   }

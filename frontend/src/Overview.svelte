@@ -26,6 +26,7 @@
     type DashboardProvider,
     type DashboardSandbox,
   } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
+  import { destination } from "./proposals";
   import { ago, created, providerStatus } from "./time";
 
   // proposals are the pending policy proposals shown (pendingProposals).
@@ -72,7 +73,7 @@
   // the gateway cannot apply, and the age of the newest.
   const summary = $derived.by(() => {
     const parts: string[] = [];
-    const destinations = new Set(proposals.map((p) => p.endpoints?.[0]).filter(Boolean)).size;
+    const destinations = new Set(proposals.map(destination).filter(Boolean)).size;
     if (destinations > 0) parts.push(`${destinations} destination${destinations === 1 ? "" : "s"}`);
     const blocked = proposals.filter((p) => p.applicationError).length;
     if (blocked > 0) parts.push(`${blocked} can't be applied right now`);

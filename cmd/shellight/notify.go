@@ -73,7 +73,7 @@ const reviewHint = "Click to review in shellight"
 func (n notice) body() string {
 	if len(n.Proposals) == 1 {
 		if eps := n.Proposals[0].Endpoints; len(eps) > 0 {
-			return eps[0]
+			return eps[0].HostPort
 		}
 	}
 	return reviewHint

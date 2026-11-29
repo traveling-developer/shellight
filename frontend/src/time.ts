@@ -68,3 +68,32 @@ export function providerStatus(at: string, now: number): Expiry {
   if (e.level === "soon") return { ...e, text: `Expires in ${span(Date.parse(at) - now)}` };
   return { ...e, text: "Ready" };
 }
+
+const clockTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
+const dayOfYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const dayWithYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+// seen says when a policy proposal's denied connection at (RFC 3339) was
+// seen, in local time: "15:30" on the day of now, "yesterday" the day
+// before, else the date, "12 Nov", with the year if it is another one (also
+// for a time after today, from a gateway whose clock runs ahead); empty if
+// at is no time.
+export function seen(at: string, now: number): string {
+  const t = Date.parse(at);
+  if (Number.isNaN(t)) return "";
+  const then = new Date(t);
+  const today = new Date(now);
+  const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const dayBefore = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime();
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime();
+  if (t >= midnight && t < tomorrow) return clockTime.format(then);
+  if (t >= dayBefore && t < midnight) return "yesterday";
+  return (then.getFullYear() === today.getFullYear() ? dayOfYear : dayWithYear).format(then);
+}
+
+// full is the full local time of at (RFC 3339), "8 Nov 2026, 09:44";
+// empty if at is no time.
+export function full(at: string): string {
+  const t = Date.parse(at);
+  return Number.isNaN(t) ? "" : fullTime.format(t);
+}

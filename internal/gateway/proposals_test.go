@@ -63,6 +63,100 @@ func chunk(id, status, host string, port uint32, binary string) v1.PolicyChunk {
 	}
 }
 
+// l4 are endpoints of L4 rules.
+func l4(hostPorts ...string) []ProposalEndpoint {
+	var eps []ProposalEndpoint
+	for _, hp := range hostPorts {
+		eps = append(eps, ProposalEndpoint{HostPort: hp, Layer: "L4"})
+	}
+	return eps
+}
+
+func TestProposalFields(t *testing.T) {
+	seen := time.Date(2026, 11, 27, 14, 2, 0, 0, time.UTC)
+	c := chunk("a", "pending", "api.github.com", 443, "/usr/bin/gh")
+	c.RuleName = "allow_api_github_com_443"
+	c.HitCount = 22
+	c.FirstSeen, c.LastSeen = seen, seen.Add(time.Hour)
+	c.Confidence = 0.65
+	c.Rationale = " The CLI read repository metadata.\n"
+	c.ValidationResult = "prover: no new findings\n"
+	got := proposals([]v1.PolicyChunk{c})
+	want := []PolicyProposal{{
+		ID: "a", RuleName: "allow_api_github_com_443", Endpoints: l4("api.github.com:443"), Binary: "/usr/bin/gh",
+		Hits: 22, FirstSeen: seen, LastSeen: seen.Add(time.Hour), Confidence: 65,
+		Rationale:   "The CLI read repository metadata.",
+		ReviewLabel: "review required", ReviewDetail: "Requires review · no additional risk detected",
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("proposals =\n%+v\nwant\n%+v", got, want)
+	}
+}
+
+func TestEndpoints(t *testing.T) {
+	glob := map[string]types.L7QueryMatcher{"ref": {Glob: "main"}, "page": {}}
+	tests := []struct {
+		name string
+		ep   v1.PolicyNetworkEndpoint
+		want []ProposalEndpoint
+	}{
+		{"port and ports", v1.PolicyNetworkEndpoint{Host: "a.example", Port: 443, Ports: []uint32{80, 443}},
+			l4("a.example:443", "a.example:80")},
+		{"no port", v1.PolicyNetworkEndpoint{Host: "a.example", Protocol: "tcp"}, l4("a.example")},
+		{"rest with preset", v1.PolicyNetworkEndpoint{Host: "registry.npmjs.org", Port: 443, Protocol: "REST",
+			Access: v1.NetworkAccessPresetReadOnly},
+			[]ProposalEndpoint{{HostPort: "registry.npmjs.org:443", Layer: "L7 REST · read-only"}}},
+		{"unknown protocol", v1.PolicyNetworkEndpoint{Host: "a.example", Port: 1, Protocol: "grpc",
+			Access: v1.NetworkAccessPresetFull},
+			[]ProposalEndpoint{{HostPort: "a.example:1", Layer: "L7 grpc · full"}}},
+		{"rules", v1.PolicyNetworkEndpoint{Host: "api.github.com", Port: 443, Protocol: "graphql", Path: "/graphql",
+			Access: v1.NetworkAccessPresetReadWrite,
+			Rules: []v1.L7Rule{
+				{Allow: &types.L7Allow{Method: "GET", Path: "/repos/**", Query: glob}},
+				{Allow: &types.L7Allow{OperationType: "query", Fields: []string{"viewer", "repository"}}},
+				{Allow: &types.L7Allow{Command: "SELECT", Params: map[string]types.L7QueryMatcher{"db": {Any: []string{"a", "b"}}}}},
+				{Allow: &types.L7Allow{}},
+				{},
+			},
+			DenyRules: []types.L7DenyRule{{Path: "/admin"}},
+		}, []ProposalEndpoint{{HostPort: "api.github.com:443", Layer: "L7 GraphQL · read-write", Path: "/graphql",
+			Allow: []string{
+				"GET /repos/**; query page=*, ref=main",
+				"graphql query *; fields viewer,repository",
+				"command SELECT; params db in [a,b]",
+				"*",
+			},
+			Deny: []string{"* /admin"},
+		}}},
+	}
+	for _, tt := range tests {
+		if got := endpoints(tt.ep); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%s: endpoints =\n%+v\nwant\n%+v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestReview(t *testing.T) {
+	tests := []struct {
+		appErr, validation string
+		label, detail      string
+	}{
+		{"", "", "", ""},
+		{"", " \n", "", ""},
+		{"", "prover: no new findings", "review required", "Requires review · no additional risk detected"},
+		{"", "prover: 2 findings\n credential_reach: token can write\ncredential_reach: again\n\ndata_exfiltration: open host\nno colon",
+			"review required", "Requires review · possible issues: credential reach, data exfiltration"},
+		{"", "prover: timed out", "review required", "Requires review · possible issues: prover: timed out"},
+		{"policy version changed", "prover: no new findings", "application blocked",
+			"Candidate cannot be applied: policy version changed"},
+	}
+	for _, tt := range tests {
+		if label, detail := review(tt.appErr, tt.validation); label != tt.label || detail != tt.detail {
+			t.Errorf("review(%q, %q) = %q, %q, want %q, %q", tt.appErr, tt.validation, label, detail, tt.label, tt.detail)
+		}
+	}
+}
+
 func TestProposals(t *testing.T) {
 	t0 := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
 	at := func(c v1.PolicyChunk, d time.Duration) v1.PolicyChunk {
@@ -86,12 +180,13 @@ func TestProposals(t *testing.T) {
 		at(noted, 3*time.Minute),
 	})
 	want := []PolicyProposal{ // newest first, then by ID
-		{ID: "e", Endpoints: []string{"pypi.org:443"}, Binary: "/usr/bin/python3", Created: t0.Add(3 * time.Minute),
+		{ID: "e", Endpoints: l4("pypi.org:443"), Binary: "/usr/bin/python3", Created: t0.Add(3 * time.Minute),
 			SecurityNotes: "Destination is a package registry.", ApplicationError: "policy version changed",
+			ReviewLabel: "application blocked", ReviewDetail: "Candidate cannot be applied: policy version changed",
 			ReviewToken: "9369a70aac1c"},
-		{ID: "b", Endpoints: []string{"api.example.com:443", "api.example.com:8443", "[::1]:80"}, Binary: "/usr/bin/node",
+		{ID: "b", Endpoints: l4("api.example.com:443", "api.example.com:8443", "[::1]:80"), Binary: "/usr/bin/node",
 			Created: t0.Add(2 * time.Minute)},
-		{ID: "c", Endpoints: []string{"ports.ubuntu.com:80"}, Binary: "/usr/lib/apt/methods/http", Created: t0.Add(time.Minute)},
+		{ID: "c", Endpoints: l4("ports.ubuntu.com:80"), Binary: "/usr/lib/apt/methods/http", Created: t0.Add(time.Minute)},
 		{ID: "d", Binary: "/bin/true", Supersedes: "a0", Created: t0.Add(time.Minute)},
 		{ID: "a", Binary: "/bin/true", Created: t0},
 	}
@@ -113,7 +208,7 @@ func TestAttachProposals(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := []Sandbox{
-			{Name: "a", Workspace: "default", Proposals: []PolicyProposal{{ID: "c1", Endpoints: []string{"ports.ubuntu.com:80"}, Binary: apt.Binary}}},
+			{Name: "a", Workspace: "default", Proposals: []PolicyProposal{{ID: "c1", Endpoints: l4("ports.ubuntu.com:80"), Binary: apt.Binary}}},
 			{Name: "gone", Workspace: "default"},
 		}
 		if !reflect.DeepEqual(sbs, want) {

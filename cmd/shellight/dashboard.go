@@ -123,13 +123,32 @@ type DashboardService struct {
 
 // DashboardProposal is a pending policy proposal of a sandbox.
 type DashboardProposal struct {
-	ID               string   `json:"id"`
-	Endpoints        []string `json:"endpoints"` // host:port
-	Binary           string   `json:"binary"`
-	Created          string   `json:"created"`          // RFC 3339
-	SecurityNotes    string   `json:"securityNotes"`    // empty if none
-	ApplicationError string   `json:"applicationError"` // why the gateway cannot apply it, else empty
-	ReviewToken      string   `json:"reviewToken"`      // pass it back to ApproveProposal
+	ID       string `json:"id"`
+	RuleName string `json:"ruleName"`
+	// Endpoints are the endpoints of the proposed rule, one per port; the
+	// first is the proposal's destination.
+	Endpoints        []DashboardEndpoint `json:"endpoints"`
+	Binary           string              `json:"binary"`
+	Created          string              `json:"created"`          // RFC 3339
+	Hits             int                 `json:"hits"`             // denied connections
+	FirstSeen        string              `json:"firstSeen"`        // RFC 3339, empty if unknown
+	LastSeen         string              `json:"lastSeen"`         // RFC 3339, empty if unknown
+	Confidence       int                 `json:"confidence"`       // percent, 0 if the gateway gives none
+	Rationale        string              `json:"rationale"`        // empty if none
+	SecurityNotes    string              `json:"securityNotes"`    // empty if none
+	ApplicationError string              `json:"applicationError"` // why the gateway cannot apply it, else empty
+	ReviewLabel      string              `json:"reviewLabel"`      // e.g. "review required", empty if none
+	ReviewDetail     string              `json:"reviewDetail"`     // the label in full, empty if none
+	ReviewToken      string              `json:"reviewToken"`      // pass it back to ApproveProposal
+}
+
+// DashboardEndpoint is one endpoint of a proposed rule.
+type DashboardEndpoint struct {
+	HostPort string   `json:"hostPort"` // the host alone if the rule names no port
+	Layer    string   `json:"layer"`    // e.g. "L4", "L7 REST · read-only"
+	Path     string   `json:"path"`     // the path the L7 rules are limited to, else empty
+	Allow    []string `json:"allow"`    // L7 allow rules, e.g. "GET /repos/**"
+	Deny     []string `json:"deny"`     // L7 deny rules
 }
 
 // DashboardForward is a running port forward to a sandbox. The CLI
@@ -229,15 +248,26 @@ func dashboardSandbox(sb gateway.Sandbox) DashboardSandbox {
 		d.Forwards = append(d.Forwards, DashboardForward{HostPort: hostPort, URL: url, Port: f.Port})
 	}
 	for _, p := range sb.Proposals {
-		d.Proposals = append(d.Proposals, DashboardProposal{
+		dp := DashboardProposal{
 			ID:               p.ID,
-			Endpoints:        p.Endpoints,
+			RuleName:         p.RuleName,
 			Binary:           p.Binary,
 			Created:          rfc3339(p.Created),
+			Hits:             p.Hits,
+			FirstSeen:        rfc3339(p.FirstSeen),
+			LastSeen:         rfc3339(p.LastSeen),
+			Confidence:       p.Confidence,
+			Rationale:        p.Rationale,
 			SecurityNotes:    p.SecurityNotes,
 			ApplicationError: p.ApplicationError,
+			ReviewLabel:      p.ReviewLabel,
+			ReviewDetail:     p.ReviewDetail,
 			ReviewToken:      p.ReviewToken,
-		})
+		}
+		for _, ep := range p.Endpoints {
+			dp.Endpoints = append(dp.Endpoints, DashboardEndpoint(ep))
+		}
+		d.Proposals = append(d.Proposals, dp)
 	}
 	for _, svc := range sb.Services {
 		d.Services = append(d.Services, DashboardService{Name: cmp.Or(svc.Name, "-"), URL: svc.URL})
