@@ -54,9 +54,6 @@ type DashboardStatus struct {
 	// ForwardErr is set if listing the port forwards failed; then no
 	// sandbox has forwards.
 	ForwardErr string `json:"forwardErr"`
-	// ProposalErr is set if reading the policy proposals failed; then no
-	// sandbox has proposals.
-	ProposalErr string `json:"proposalErr"`
 	// ServiceErr is set if reading the services failed; then no sandbox
 	// has services.
 	ServiceErr string `json:"serviceErr"`
@@ -112,8 +109,11 @@ type DashboardSandbox struct {
 	Proposals []DashboardProposal `json:"proposals"`
 	// Decided are the approved and the rejected policy proposals, the
 	// latest decision first.
-	Decided  []DashboardDecided `json:"decided"`
-	Services []DashboardService `json:"services"` // sorted by name
+	Decided []DashboardDecided `json:"decided"`
+	// ProposalErr is set if reading the policy proposals of this sandbox
+	// failed; then it has neither Proposals nor Decided.
+	ProposalErr string             `json:"proposalErr"`
+	Services    []DashboardService `json:"services"` // sorted by name
 	// Providers are the names of the providers it uses.
 	Providers []string `json:"providers"`
 }
@@ -209,9 +209,6 @@ func dashboardStatus(s *gateway.Status, now time.Time) DashboardStatus {
 	if s.ForwardErr != nil {
 		ds.ForwardErr = s.ForwardErr.Error()
 	}
-	if s.ProposalErr != nil {
-		ds.ProposalErr = s.ProposalErr.Error()
-	}
 	if s.ServiceErr != nil {
 		ds.ServiceErr = s.ServiceErr.Error()
 	}
@@ -268,6 +265,7 @@ func dashboardSandbox(sb gateway.Sandbox) DashboardSandbox {
 		Image:         sb.Image,
 		Created:       rfc3339(sb.Created),
 		PolicyVersion: sb.PolicyVersion,
+		ProposalErr:   sb.ProposalErr,
 		Providers:     sb.Providers,
 	}
 	for _, f := range sb.Forwards {

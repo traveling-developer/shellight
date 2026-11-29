@@ -31,8 +31,8 @@
 
   // proposals are the pending policy proposals shown (pendingProposals).
   // workspaceProviders are the providers of the sandbox's workspace.
-  // forwardErr, proposalErr, serviceErr and providerErr are set if reading
-  // those failed. forwardKeys holds the keys (forwardKey) of the running
+  // forwardErr, serviceErr and providerErr are set if reading those
+  // failed. forwardKeys holds the keys (forwardKey) of the running
   // port forwards of all sandboxes; round is the number of the poll round
   // shown. onReview opens the Proposals tab, onWorkspace the workspace view.
   let {
@@ -40,7 +40,6 @@
     proposals,
     workspaceProviders,
     forwardErr,
-    proposalErr,
     serviceErr,
     providerErr,
     forwardKeys,
@@ -52,7 +51,6 @@
     proposals: DashboardProposal[];
     workspaceProviders: DashboardProvider[];
     forwardErr: string;
-    proposalErr: string;
     serviceErr: string;
     providerErr: string;
     forwardKeys: Set<string>;
@@ -146,7 +144,7 @@
   </div>
 </dl>
 
-{#if !proposalErr && proposals.length > 0}
+{#if proposals.length > 0}
   <button class="card" onclick={onReview}>
     <span class="card-text">
       <span class="card-title">

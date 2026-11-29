@@ -28,6 +28,22 @@ func withDecided(gw string, ds ...gateway.DecidedProposal) gateway.Status {
 	return s
 }
 
+// read is a sandbox whose policy proposals were read as ps; unread is one
+// whose read failed.
+func read(ps ...gateway.PolicyProposal) gateway.Sandbox {
+	return gateway.Sandbox{Proposals: ps}
+}
+
+var unread = gateway.Sandbox{ProposalErr: "policy draft: down"}
+
+// twoSandboxes is a status of gateway gw with the sandboxes a and b of
+// workspace team.
+func twoSandboxes(a, b gateway.Sandbox) gateway.Status {
+	a.Workspace, a.Name = "team", "a"
+	b.Workspace, b.Name = "team", "b"
+	return gateway.Status{Name: "gw", Info: gateway.Info{Sandboxes: []gateway.Sandbox{a, b}}}
+}
+
 // ids returns the proposal IDs per sandbox of notices.
 func ids(notices []notice) map[string][]string {
 	if len(notices) == 0 {
@@ -91,10 +107,34 @@ func TestProposalTracker(t *testing.T) {
 			{gateway.Status{Name: "gw", Err: errors.New("down")}, nil},
 			{withProposals("gw", proposal("c1", "")), map[string][]string{"fwtest": {"c1"}}},
 		}},
-		{"proposal error round changes nothing", []round{
+		{"failed read of a sandbox forgets nothing and holds up no other sandbox", []round{
+			{twoSandboxes(read(proposal("c1", "")), read()), nil},
+			{twoSandboxes(unread, read(proposal("c2", ""))), map[string][]string{"b": {"c2"}}},
+			{twoSandboxes(unread, read(proposal("c2", ""))), nil},
+			{twoSandboxes(read(proposal("c1", ""), proposal("c3", "")), read(proposal("c2", ""))),
+				map[string][]string{"a": {"c3"}}},
+		}},
+		{"IDs are forgotten once every sandbox is read again", []round{
+			{twoSandboxes(read(proposal("c1", "")), read()), nil},
+			{twoSandboxes(unread, read()), nil},
+			{twoSandboxes(read(), read()), nil},
+			{twoSandboxes(read(proposal("c1", "")), read()), map[string][]string{"a": {"c1"}}},
+		}},
+		{"failed read of a sandbox does not keep the IDs of another", []round{
+			{twoSandboxes(read(proposal("c1", "")), read()), nil},
+			{twoSandboxes(read(), unread), nil},
+			{twoSandboxes(read(proposal("c1", "")), unread), map[string][]string{"a": {"c1"}}},
+		}},
+		{"read that fails from the first round on only remembers when it works", []round{
+			{twoSandboxes(unread, read()), nil},
+			{twoSandboxes(unread, read()), nil},
+			{twoSandboxes(read(proposal("c1", "")), read()), nil},
+			{twoSandboxes(read(proposal("c1", ""), proposal("c2", "")), read()), map[string][]string{"a": {"c2"}}},
+		}},
+		{"new sandbox whose first read fails notifies when it works", []round{
 			{withProposals("gw"), nil},
-			{gateway.Status{Name: "gw", ProposalErr: errors.New("draft")}, nil},
-			{withProposals("gw", proposal("c1", "")), map[string][]string{"fwtest": {"c1"}}},
+			{twoSandboxes(unread, read()), nil},
+			{twoSandboxes(read(proposal("c1", "")), read()), map[string][]string{"a": {"c1"}}},
 		}},
 		{"first round is an error", []round{
 			{gateway.Status{Err: errors.New("no config")}, nil},

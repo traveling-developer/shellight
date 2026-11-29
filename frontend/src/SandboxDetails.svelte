@@ -21,10 +21,9 @@
 
   // tab is the tab shown. workspaceProviders are the providers of the
   // sandbox's workspace. forwardErr is set if listing the port forwards
-  // failed, proposalErr, serviceErr and providerErr if reading the policy
-  // proposals, the services or the providers failed. proposalIds holds the
-  // IDs of the pending policy proposals of all sandboxes, decidedIds those
-  // of the decided ones, forwardKeys the keys (forwardKey) of the running
+  // failed, serviceErr and providerErr if reading the services or the
+  // providers failed. sandboxes are all sandboxes of the gateway.
+  // forwardKeys holds the keys (forwardKey) of the running
   // port forwards of all sandboxes. round is the number of the poll round
   // shown. onWorkspace opens the view of the sandbox's workspace.
   let {
@@ -32,11 +31,9 @@
     tab = $bindable(),
     workspaceProviders,
     forwardErr,
-    proposalErr,
     serviceErr,
     providerErr,
-    proposalIds,
-    decidedIds,
+    sandboxes,
     forwardKeys,
     round,
     onWorkspace,
@@ -45,11 +42,9 @@
     tab: Tab;
     workspaceProviders: DashboardProvider[];
     forwardErr: string;
-    proposalErr: string;
     serviceErr: string;
     providerErr: string;
-    proposalIds: Set<string>;
-    decidedIds: Set<string>;
+    sandboxes: DashboardSandbox[];
     forwardKeys: Set<string>;
     round: number;
     onWorkspace: () => void;
@@ -57,11 +52,7 @@
 
   const proposals = $derived(pendingProposals(sandbox));
 
-  // A failed read of the policy proposals lists none, which says nothing
-  // about the ones known so far.
-  $effect(() => {
-    if (!proposalErr) forgetProposals(proposalIds, decidedIds);
-  });
+  $effect(() => forgetProposals(sandboxes));
 
   // shellProblem says why "Open shell" is unavailable (no Ghostty 1.3 or
   // later), else it is empty. Asked when the dashboard loads and whenever
@@ -152,7 +143,7 @@
 </div>
 
 {#if tab === "proposals"}
-  <Proposals {sandbox} {proposals} {proposalErr} />
+  <Proposals {sandbox} {proposals} />
 {:else if tab === "logs"}
   <p class="later">Logs are not available here yet.</p>
 {:else if tab === "policy"}
@@ -163,7 +154,6 @@
     {proposals}
     {workspaceProviders}
     {forwardErr}
-    {proposalErr}
     {serviceErr}
     {providerErr}
     {forwardKeys}

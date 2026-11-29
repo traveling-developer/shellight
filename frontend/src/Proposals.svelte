@@ -53,26 +53,45 @@
   const refused = $state<Record<string, string>>({});
   const replaced = $state<Record<string, string>>({});
 
+  // Per proposal ID with state above: the sandbox (keyOf) it belongs to.
+  const owners: Record<string, string> = {};
+
+  const keyOf = (sb: DashboardSandbox) => JSON.stringify([sb.workspace, sb.name]);
+
   // pendingProposals are the pending policy proposals of sb without those
   // just decided here; every count of them in the dashboard uses this list.
   export function pendingProposals(sb: DashboardSandbox): DashboardProposal[] {
     return (sb.proposals ?? []).filter((p) => !done[p.id]);
   }
 
-  // forgetProposals drops the state of proposals that are not in ids, the
-  // IDs of the pending proposals of all sandboxes, so switching sandboxes
-  // keeps the state; an undone proposal comes back under the same ID. The
-  // same for decided proposals and decidedIds.
-  export function forgetProposals(ids: Set<string>, decidedIds: Set<string>) {
+  // forgetProposals drops the state of proposals that are no longer
+  // pending in any of sandboxes, all sandboxes of the gateway, so switching
+  // sandboxes keeps the state; an undone proposal comes back under the same
+  // ID. The same for decided proposals. A sandbox whose policy proposals
+  // could not be read lists none, which says nothing about them: the state
+  // of its proposals stays, that of the other sandboxes goes as usual.
+  export function forgetProposals(sandboxes: DashboardSandbox[]) {
+    const pending = new Set<string>();
+    const decided = new Set<string>();
+    const unread = new Set<string>();
+    for (const sb of sandboxes) {
+      if (sb.proposalErr) unread.add(keyOf(sb));
+      for (const p of sb.proposals ?? []) pending.add(p.id);
+      for (const d of sb.decided ?? []) decided.add(d.id);
+    }
+    const all = [failed, done, refused, replaced];
     for (const [records, known] of [
-      [[failed, done], ids],
-      [[refused, replaced], decidedIds],
+      [[failed, done], pending],
+      [[refused, replaced], decided],
     ] as const) {
       for (const record of records) {
         for (const id of Object.keys(record)) {
-          if (!known.has(id)) delete record[id];
+          if (!known.has(id) && !unread.has(owners[id])) delete record[id];
         }
       }
+    }
+    for (const id of Object.keys(owners)) {
+      if (!busy[id] && !redeciding[id] && all.every((record) => !(id in record))) delete owners[id];
     }
   }
 </script>
@@ -80,13 +99,11 @@
 <script lang="ts">
   import { Dashboard } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
 
-  // proposals are pendingProposals(sandbox); proposalErr is set if reading
-  // the policy proposals failed.
-  let {
-    sandbox,
-    proposals,
-    proposalErr,
-  }: { sandbox: DashboardSandbox; proposals: DashboardProposal[]; proposalErr: string } = $props();
+  // proposals are pendingProposals(sandbox).
+  let { sandbox, proposals }: { sandbox: DashboardSandbox; proposals: DashboardProposal[] } = $props();
+
+  // Set if reading the policy proposals of the sandbox failed.
+  const proposalErr = $derived(sandbox.proposalErr);
 
   // The clock the time texts follow between poll rounds.
   let now = $state(Date.now());
@@ -95,7 +112,7 @@
     return () => clearInterval(timer);
   });
 
-  const sandboxKey = $derived(JSON.stringify([sandbox.workspace, sandbox.name]));
+  const sandboxKey = $derived(keyOf(sandbox));
   const groupKey = (g: Group) => JSON.stringify([sandbox.workspace, sandbox.name, g.destination]);
 
   const groups = $derived(groupProposals(proposals, view.sort));
@@ -108,6 +125,9 @@
   const layout = $derived(groups.map((g) => g.proposals.map((p) => p.id)));
   const selectedId = $derived.by(() => {
     const was = picked[sandboxKey];
+    // A failed read says nothing about the list: the selection stays, and
+    // with it the note typed for it.
+    if (proposalErr) return was ?? "";
     if (was === undefined) return layout[0]?.[0] ?? "";
     if (was === "" || layout.some((ids) => ids.includes(was))) return was;
     if (!done[was] && !busy[was]) return "";
@@ -161,6 +181,7 @@
   async function redecide(d: DashboardDecided) {
     const { workspace, name } = sandbox;
     const action = d.approved ? "Revoke" : "Approve";
+    owners[d.id] = sandboxKey;
     redeciding[d.id] = true;
     delete refused[d.id];
     try {
@@ -198,6 +219,7 @@
   // for a poll round at once afterwards.
   async function decide(p: DashboardProposal, approve: boolean, rejectNote = "") {
     const { workspace, name } = sandbox;
+    owners[p.id] = sandboxKey;
     busy[p.id] = true;
     delete failed[p.id];
     try {

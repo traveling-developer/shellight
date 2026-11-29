@@ -94,11 +94,6 @@ func TestStatusEqual(t *testing.T) {
 	if base.equal(fwdErr) {
 		t.Error("forward error not seen")
 	}
-	proposalErr := same
-	proposalErr.ProposalErr = errors.New("policy draft of default/a: down")
-	if base.equal(proposalErr) {
-		t.Error("proposal error not seen")
-	}
 	backoff := down
 	backoff.Retry = pollBackoff
 	if down.equal(backoff) {
@@ -374,8 +369,10 @@ func livePoll(t *testing.T, dir, name, authMode string) Status {
 	if s.ForwardErr != nil {
 		t.Error(s.ForwardErr)
 	}
-	if s.ProposalErr != nil {
-		t.Error(s.ProposalErr)
+	for _, sb := range s.Info.Sandboxes {
+		if sb.ProposalErr != "" {
+			t.Error(sb.ProposalErr)
+		}
 	}
 	if s.ServiceErr != nil {
 		t.Error(s.ServiceErr)

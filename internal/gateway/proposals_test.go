@@ -3,9 +3,12 @@ package gateway
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	v1 "github.com/ai-openshell/sdk-go/openshell/v1"
@@ -15,26 +18,40 @@ import (
 
 // withDrafts wraps an SDK client (the fake's GetDraft is unimplemented) so
 // that GetDraft returns the chunks of drafts["workspace/name"] that match
-// the status filter (shellight sets none), or NotFound. GetDraft of the sandbox named fail fails.
+// the status filter (shellight sets none), or NotFound. GetDraft of the
+// sandbox named fail fails; that of a sandbox whose name starts with "hang"
+// blocks until its context is done.
 type withDrafts struct {
 	v1.ClientInterface
 	drafts map[string][]v1.PolicyChunk
 	fail   string
+	// running counts the GetDraft calls under way, most the highest count
+	// so far; both may be nil.
+	running, most *atomic.Int32
 }
 
 func (c withDrafts) Policy() v1.PolicyInterface {
-	return draftPolicy{c.ClientInterface.Policy(), c.drafts, c.fail}
+	return draftPolicy{c.ClientInterface.Policy(), c}
 }
 
 type draftPolicy struct {
 	v1.PolicyInterface
-	drafts map[string][]v1.PolicyChunk
-	fail   string
+	withDrafts
 }
 
-func (p draftPolicy) GetDraft(_ context.Context, workspace, name string, opts ...v1.GetDraftOption) (*v1.DraftPolicy, error) {
+func (p draftPolicy) GetDraft(ctx context.Context, workspace, name string, opts ...v1.GetDraftOption) (*v1.DraftPolicy, error) {
+	if p.running != nil {
+		n := p.running.Add(1)
+		defer p.running.Add(-1)
+		for m := p.most.Load(); n > m && !p.most.CompareAndSwap(m, n); m = p.most.Load() {
+		}
+	}
 	if name == p.fail {
 		return nil, &types.StatusError{Code: types.ErrorUnavailable, Message: "down"}
+	}
+	if strings.HasPrefix(name, "hang") {
+		<-ctx.Done()
+		return nil, ctx.Err()
 	}
 	chunks, ok := p.drafts[workspace+"/"+name]
 	if !ok {
@@ -204,9 +221,7 @@ func TestAttachProposals(t *testing.T) {
 
 	t.Run("pending and decided, sandbox gone", func(t *testing.T) {
 		sbs := []Sandbox{{Name: "a", Workspace: "default"}, {Name: "gone", Workspace: "default"}}
-		if err := attachProposals(ctx, c, sbs); err != nil {
-			t.Fatal(err)
-		}
+		attachProposals(ctx, c, sbs)
 		want := []Sandbox{
 			{Name: "a", Workspace: "default",
 				Proposals: []PolicyProposal{{ID: "c1", Endpoints: l4("ports.ubuntu.com:80"), Binary: apt.Binary}},
@@ -217,13 +232,78 @@ func TestAttachProposals(t *testing.T) {
 			t.Errorf("sandboxes =\n%+v\nwant\n%+v", sbs, want)
 		}
 	})
-	t.Run("error leaves all sandboxes without proposals", func(t *testing.T) {
+	t.Run("failed read leaves the other sandboxes theirs", func(t *testing.T) {
 		c := c
 		c.fail = "b"
 		sbs := []Sandbox{{Name: "a", Workspace: "default"}, {Name: "b", Workspace: "default"}}
-		if err := attachProposals(ctx, c, sbs); err == nil || sbs[0].Proposals != nil || sbs[0].Decided != nil {
-			t.Errorf("attachProposals = %v, sandboxes %+v", err, sbs)
+		attachProposals(ctx, c, sbs)
+		if len(sbs[0].Proposals) != 1 || len(sbs[0].Decided) != 1 || sbs[0].ProposalErr != "" {
+			t.Errorf("sandbox a = %+v", sbs[0])
 		}
+		if sbs[1].Proposals != nil || sbs[1].Decided != nil || !strings.HasPrefix(sbs[1].ProposalErr, "policy draft of default/b: ") {
+			t.Errorf("sandbox b = %+v", sbs[1])
+		}
+	})
+	t.Run("slow read has its own timeout", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			sbs := []Sandbox{{Name: "hang", Workspace: "default"}, {Name: "a", Workspace: "default"}}
+			start := time.Now()
+			attachProposals(ctx, c, sbs)
+			if took := time.Since(start); took != fetchTimeout {
+				t.Errorf("took %v, want %v", took, fetchTimeout)
+			}
+			if !strings.Contains(sbs[0].ProposalErr, context.DeadlineExceeded.Error()) {
+				t.Errorf("sandbox hang: error %q", sbs[0].ProposalErr)
+			}
+			if len(sbs[1].Proposals) != 1 || sbs[1].ProposalErr != "" {
+				t.Errorf("sandbox a = %+v", sbs[1])
+			}
+		})
+	})
+	t.Run("at most maxDraftReads at a time, each with a full timeout", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := c
+			c.running, c.most = new(atomic.Int32), new(atomic.Int32)
+			sbs := make([]Sandbox, maxDraftReads+1, maxDraftReads+2)
+			for i := range sbs {
+				sbs[i] = Sandbox{Name: fmt.Sprint("hang", i), Workspace: "default"}
+			}
+			sbs = append(sbs, Sandbox{Name: "a", Workspace: "default"})
+			start := time.Now()
+			attachProposals(ctx, c, sbs)
+			if took := time.Since(start); took != 2*fetchTimeout {
+				t.Errorf("took %v, want %v", took, 2*fetchTimeout)
+			}
+			if most := c.most.Load(); most != maxDraftReads {
+				t.Errorf("%d reads at a time, want %d", most, maxDraftReads)
+			}
+			// The last hanging read waited for a free place and still
+			// ran into its timeout, not into one that was used up.
+			if err := sbs[maxDraftReads].ProposalErr; !strings.Contains(err, context.DeadlineExceeded.Error()) {
+				t.Errorf("last hanging sandbox: error %q", err)
+			}
+			if last := sbs[len(sbs)-1]; len(last.Proposals) != 1 || last.ProposalErr != "" {
+				t.Errorf("sandbox a = %+v", last)
+			}
+		})
+	})
+	t.Run("all reads end within draftsTimeout", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			sbs := make([]Sandbox, 3*maxDraftReads)
+			for i := range sbs {
+				sbs[i] = Sandbox{Name: fmt.Sprint("hang", i), Workspace: "default"}
+			}
+			start := time.Now()
+			attachProposals(ctx, c, sbs)
+			if took := time.Since(start); took != draftsTimeout {
+				t.Errorf("took %v, want %v", took, draftsTimeout)
+			}
+			for _, sb := range sbs {
+				if !strings.Contains(sb.ProposalErr, context.DeadlineExceeded.Error()) {
+					t.Errorf("sandbox %s: error %q", sb.Name, sb.ProposalErr)
+				}
+			}
+		})
 	})
 }
 

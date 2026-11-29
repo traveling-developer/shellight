@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -94,25 +95,43 @@ type DecidedProposal struct {
 	ReviewToken string
 }
 
+// maxDraftReads is how many policy drafts attachProposals reads at a time,
+// as in openshell term.
+const maxDraftReads = 16
+
+// draftsTimeout is how long attachProposals takes at most, so that many
+// sandboxes on a slow gateway do not hold up a poll round batch by batch.
+const draftsTimeout = 2 * fetchTimeout
+
 // attachProposals reads the pending and the decided policy proposals of
-// each sandbox. If one read fails, no sandbox gets any.
-func attachProposals(ctx context.Context, sdk v1.ClientInterface, sbs []Sandbox) error {
-	type draft struct {
-		pending []PolicyProposal
-		decided []DecidedProposal
-	}
-	all := make([]draft, len(sbs))
-	for i, sb := range sbs {
-		ps, ds, err := fetchProposals(ctx, sdk, sb.Workspace, sb.Name)
-		if err != nil {
-			return err
-		}
-		all[i] = draft{ps, ds}
-	}
+// each sandbox, up to maxDraftReads side by side, each read within its own
+// fetchTimeout and all of them within draftsTimeout. A sandbox whose read
+// fails, or is not reached in time, gets ProposalErr instead; the others
+// keep theirs.
+func attachProposals(ctx context.Context, sdk v1.ClientInterface, sbs []Sandbox) {
+	ctx, cancel := context.WithTimeout(ctx, draftsTimeout)
+	defer cancel()
+	var wg sync.WaitGroup
+	free := make(chan struct{}, maxDraftReads)
 	for i := range sbs {
-		sbs[i].Proposals, sbs[i].Decided = all[i].pending, all[i].decided
+		sb := &sbs[i]
+		select {
+		case free <- struct{}{}:
+		case <-ctx.Done():
+			sb.ProposalErr = fmt.Sprintf("policy draft of %s/%s: not read in this round: %v", sb.Workspace, sb.Name, ctx.Err())
+			continue
+		}
+		wg.Go(func() {
+			defer func() { <-free }()
+			// The timeout starts with the read, not while it waits.
+			ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+			defer cancel()
+			var err error
+			sb.Proposals, sb.Decided, err = fetchProposals(ctx, sdk, sb.Workspace, sb.Name)
+			sb.ProposalErr = errText(err)
+		})
 	}
-	return nil
+	wg.Wait()
 }
 
 // fetchProposals reads the draft chunks of a sandbox in one call, as

@@ -15,8 +15,12 @@ import (
 // proposalTracker finds the policy proposals that are new since the last
 // poll round.
 type proposalTracker struct {
-	gateway string          // the gateway the seen IDs belong to
-	seen    map[string]bool // chunk IDs; nil before the first round
+	gateway string // the gateway the seen IDs belong to
+	// seen holds the chunk IDs per sandbox; nil before the first round.
+	seen map[SandboxKey]map[string]bool
+	// unread are the sandboxes whose proposals could not be read since the
+	// first round: what they have pending was never remembered.
+	unread map[SandboxKey]bool
 }
 
 // notice is one notification: the new policy proposals of one sandbox.
@@ -31,29 +35,49 @@ type notice struct {
 // what is pending. A refined chunk that replaces a known one is not new;
 // it names the initial chunk, so that ID stays known while the refined one
 // is pending. A round with an error changes nothing.
+//
+// A sandbox whose proposals could not be read says nothing about them: its
+// IDs are kept until the read works, so its proposals are not new again
+// then; the IDs of the other sandboxes are forgotten as usual. If the read
+// failed from the first round on, the first read that works only remembers,
+// like a first round.
 func (t *proposalTracker) update(s gateway.Status) []notice {
-	if s.Err != nil || s.ProposalErr != nil {
+	if s.Err != nil {
 		return nil
 	}
 	first := t.seen == nil || t.gateway != s.Name
-	seen := make(map[string]bool)
+	seen := make(map[SandboxKey]map[string]bool)
+	unread := make(map[SandboxKey]bool)
 	var notices []notice
 	for _, sb := range s.Info.Sandboxes {
+		key := SandboxKey{Workspace: sb.Workspace, Name: sb.Name}
+		quiet := first || t.unread[key]
+		was := t.seen[key] // chunk IDs are unique on the gateway
+		if sb.ProposalErr != "" {
+			if quiet {
+				unread[key] = true
+			} else if was != nil {
+				seen[key] = was
+			}
+			continue
+		}
+		now := make(map[string]bool)
 		var fresh []gateway.PolicyProposal
 		for _, p := range sb.Proposals {
-			seen[p.ID] = true
+			now[p.ID] = true
 			if p.Supersedes != "" {
-				seen[p.Supersedes] = true
+				now[p.Supersedes] = true
 			}
-			if !first && !t.seen[p.ID] && (p.Supersedes == "" || !t.seen[p.Supersedes]) {
+			if !quiet && !was[p.ID] && (p.Supersedes == "" || !was[p.Supersedes]) {
 				fresh = append(fresh, p)
 			}
 		}
+		seen[key] = now
 		if len(fresh) > 0 {
 			notices = append(notices, notice{Workspace: sb.Workspace, Sandbox: sb.Name, Proposals: fresh})
 		}
 	}
-	t.gateway, t.seen = s.Name, seen
+	t.gateway, t.seen, t.unread = s.Name, seen, unread
 	return notices
 }
 

@@ -16,8 +16,7 @@ func TestDashboardStatus(t *testing.T) {
 	now := time.Date(2026, 11, 11, 10, 0, 0, 0, time.Local)
 	cet := time.FixedZone("CET", 3600)
 	reachable := gateway.Status{Name: "gw", AuthMode: "mtls", ForwardErr: errors.New("openshell forward list: exit status 1"),
-		ProposalErr: errors.New("policy draft of default/b: unavailable"),
-		ServiceErr:  errors.New("services: unavailable"), Info: gateway.Info{
+		ServiceErr: errors.New("services: unavailable"), Info: gateway.Info{
 			Version: "0.1.8", Health: "Healthy",
 			Drivers: []string{"podman"},
 			Sandboxes: []gateway.Sandbox{ // sorted by workspace, then name
@@ -47,8 +46,9 @@ func TestDashboardStatus(t *testing.T) {
 						{Name: "web", URL: "https://default--a--web.openshell.localhost:17690/"},
 					}},
 				{Name: "b", Workspace: "default", Phase: "Starting", State: gateway.StateBusy, PolicyVersion: 1,
-					Reason:  "Canonical main process exited; restart 3 scheduled in 40 seconds",
-					Created: time.Date(2026, 11, 3, 9, 12, 0, 0, cet)},
+					ProposalErr: "policy draft of default/b: unavailable",
+					Reason:      "Canonical main process exited; restart 3 scheduled in 40 seconds",
+					Created:     time.Date(2026, 11, 3, 9, 12, 0, 0, cet)},
 				{Name: "c", Workspace: "team", Phase: "Provisioning", State: gateway.StateError, PolicyVersion: 2,
 					Reason:  "credentialed endpoint api.example.com:443 requires L7 inspection",
 					Created: time.Date(2026, 11, 10, 18, 40, 0, 0, cet)},
@@ -103,10 +103,9 @@ func TestDashboardStatus(t *testing.T) {
 			DashboardStatus{Gateway: gw, ProviderErr: "providers: unavailable",
 				Workspaces: []DashboardWorkspace{}}},
 		{"grouped by workspace", &reachable, DashboardStatus{
-			Gateway:     gw,
-			ForwardErr:  "openshell forward list: exit status 1",
-			ProposalErr: "policy draft of default/b: unavailable",
-			ServiceErr:  "services: unavailable",
+			Gateway:    gw,
+			ForwardErr: "openshell forward list: exit status 1",
+			ServiceErr: "services: unavailable",
 			Workspaces: []DashboardWorkspace{
 				{Name: "default", Sandboxes: []DashboardSandbox{
 					{Name: "a", Workspace: "default", Phase: "Ready", State: "ok", Image: "ghcr.io/example/web:3",
@@ -133,7 +132,8 @@ func TestDashboardStatus(t *testing.T) {
 							{Name: "web", URL: "https://default--a--web.openshell.localhost:17690/"},
 						}},
 					{Name: "b", Workspace: "default", Phase: "Starting", State: "busy", Created: "2026-11-03T08:12:00Z", PolicyVersion: 1,
-						Reason: "Canonical main process exited; restart 3 scheduled in 40 seconds"},
+						Reason:      "Canonical main process exited; restart 3 scheduled in 40 seconds",
+						ProposalErr: "policy draft of default/b: unavailable"},
 				}},
 				{Name: "team", Sandboxes: []DashboardSandbox{
 					{Name: "c", Workspace: "team", Phase: "Provisioning", State: "error", Created: "2026-11-10T17:40:00Z", PolicyVersion: 2,

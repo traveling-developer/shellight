@@ -38,9 +38,6 @@ type Status struct {
 	// ForwardErr is set if listing the port forwards failed; the gateway
 	// status is still valid then.
 	ForwardErr error
-	// ProposalErr is set if reading the policy proposals failed; the gateway
-	// status is still valid then, but no sandbox has proposals.
-	ProposalErr error
 	// ServiceErr is set if reading the services failed; the gateway status
 	// is still valid then, but no sandbox has services.
 	ServiceErr error
@@ -86,8 +83,12 @@ type Sandbox struct {
 	Proposals     []PolicyProposal // pending ones, newest first
 	// Decided are the approved and the rejected policy proposals, the
 	// latest decision first.
-	Decided  []DecidedProposal
-	Services []Service // sorted by name
+	Decided []DecidedProposal
+	// ProposalErr is set if reading the policy proposals of this sandbox
+	// failed; it then has neither Proposals nor Decided. It is the error's
+	// text, so that two rounds with the same error compare equal.
+	ProposalErr string
+	Services    []Service // sorted by name
 	// Providers are the names of the providers it uses, as the gateway
 	// lists them.
 	Providers []string
@@ -161,7 +162,7 @@ func retryAfter(failures int) time.Duration {
 func (s Status) equal(o Status) bool {
 	return s.Name == o.Name && s.Endpoint == o.Endpoint && s.AuthMode == o.AuthMode &&
 		errText(s.Err) == errText(o.Err) && errText(s.ForwardErr) == errText(o.ForwardErr) &&
-		errText(s.ProposalErr) == errText(o.ProposalErr) && errText(s.ServiceErr) == errText(o.ServiceErr) &&
+		errText(s.ServiceErr) == errText(o.ServiceErr) &&
 		errText(s.ProviderErr) == errText(o.ProviderErr) &&
 		reflect.DeepEqual(s.Info, o.Info) && reflect.DeepEqual(s.OtherForwards, o.OtherForwards) &&
 		s.LastSeen.Equal(o.LastSeen) && s.Retry == o.Retry
@@ -200,8 +201,11 @@ func poll(ctx context.Context) Status {
 	// providers under their workspace, so skip them when the gateway is
 	// unreachable. They run side by side, each within fetchTimeout, so a
 	// slow gateway holds up a round by fetchTimeout once, not per call.
-	// attachProposals only writes the proposals of each sandbox; the rest
-	// is attached after all are done.
+	// The exception is attachProposals: it gives the draft read of each
+	// sandbox its own fetchTimeout and runs maxDraftReads of them at a
+	// time, so with more sandboxes than that a slow gateway holds it up
+	// by fetchTimeout per batch, up to draftsTimeout. It only writes the
+	// proposals of each sandbox; the rest is attached after all are done.
 	var (
 		wg   sync.WaitGroup
 		eps  []*v1.ServiceEndpoint
@@ -214,7 +218,7 @@ func poll(ctx context.Context) Status {
 			f(cctx)
 		})
 	}
-	within(func(c context.Context) { s.ProposalErr = attachProposals(c, sdk, s.Info.Sandboxes) })
+	wg.Go(func() { attachProposals(ctx, sdk, s.Info.Sandboxes) })
 	within(func(c context.Context) { eps, s.ServiceErr = fetchServices(c, sdk) })
 	within(func(c context.Context) { s.Info.Providers, s.ProviderErr = fetchProviders(c, sdk) })
 	within(func(c context.Context) { fwds, s.ForwardErr = listForwards(c) })
