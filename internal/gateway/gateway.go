@@ -84,7 +84,10 @@ type Sandbox struct {
 	PolicyVersion uint32
 	Forwards      []Forward        // running ones, sorted by port
 	Proposals     []PolicyProposal // pending ones, newest first
-	Services      []Service        // sorted by name
+	// Decided are the approved and the rejected policy proposals, the
+	// latest decision first.
+	Decided  []DecidedProposal
+	Services []Service // sorted by name
 	// Providers are the names of the providers it uses, as the gateway
 	// lists them.
 	Providers []string

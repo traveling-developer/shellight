@@ -23,10 +23,10 @@
   // sandbox's workspace. forwardErr is set if listing the port forwards
   // failed, proposalErr, serviceErr and providerErr if reading the policy
   // proposals, the services or the providers failed. proposalIds holds the
-  // IDs of the pending policy proposals of all sandboxes, forwardKeys the
-  // keys (forwardKey) of the running port forwards of all sandboxes. round
-  // is the number of the poll round shown. onWorkspace opens the view of
-  // the sandbox's workspace.
+  // IDs of the pending policy proposals of all sandboxes, decidedIds those
+  // of the decided ones, forwardKeys the keys (forwardKey) of the running
+  // port forwards of all sandboxes. round is the number of the poll round
+  // shown. onWorkspace opens the view of the sandbox's workspace.
   let {
     sandbox,
     tab = $bindable(),
@@ -36,6 +36,7 @@
     serviceErr,
     providerErr,
     proposalIds,
+    decidedIds,
     forwardKeys,
     round,
     onWorkspace,
@@ -48,6 +49,7 @@
     serviceErr: string;
     providerErr: string;
     proposalIds: Set<string>;
+    decidedIds: Set<string>;
     forwardKeys: Set<string>;
     round: number;
     onWorkspace: () => void;
@@ -55,7 +57,11 @@
 
   const proposals = $derived(pendingProposals(sandbox));
 
-  $effect(() => forgetProposals(proposalIds));
+  // A failed read of the policy proposals lists none, which says nothing
+  // about the ones known so far.
+  $effect(() => {
+    if (!proposalErr) forgetProposals(proposalIds, decidedIds);
+  });
 
   // shellProblem says why "Open shell" is unavailable (no Ghostty 1.3 or
   // later), else it is empty. Asked when the dashboard loads and whenever

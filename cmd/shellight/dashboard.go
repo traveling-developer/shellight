@@ -110,7 +110,10 @@ type DashboardSandbox struct {
 	Forwards      []DashboardForward `json:"forwards"` // running ones, sorted by port
 	// Proposals are the pending policy proposals, newest first.
 	Proposals []DashboardProposal `json:"proposals"`
-	Services  []DashboardService  `json:"services"` // sorted by name
+	// Decided are the approved and the rejected policy proposals, the
+	// latest decision first.
+	Decided  []DashboardDecided `json:"decided"`
+	Services []DashboardService `json:"services"` // sorted by name
 	// Providers are the names of the providers it uses.
 	Providers []string `json:"providers"`
 }
@@ -140,6 +143,25 @@ type DashboardProposal struct {
 	ReviewLabel      string              `json:"reviewLabel"`      // e.g. "review required", empty if none
 	ReviewDetail     string              `json:"reviewDetail"`     // the label in full, empty if none
 	ReviewToken      string              `json:"reviewToken"`      // pass it back to ApproveProposal
+}
+
+// DashboardDecided is a decided policy proposal of a sandbox.
+type DashboardDecided struct {
+	ID          string `json:"id"`
+	Approved    bool   `json:"approved"`    // else rejected
+	Destination string `json:"destination"` // host:port, empty without an endpoint
+	Binary      string `json:"binary"`
+	// DecidedAt is RFC 3339 with the gateway's fraction of a second, so two
+	// decisions within one second differ; empty if unknown.
+	DecidedAt string `json:"decidedAt"`
+	// Label is "auto-approved" or "reviewed" for an approved proposal the
+	// gateway's checks said something about, else empty.
+	Label string `json:"label"`
+	Note  string `json:"note"` // the note sent with the reject, empty if none or approved
+	// Blocked says that the gateway cannot apply the proposal, so it
+	// refuses to approve it.
+	Blocked     bool   `json:"blocked"`
+	ReviewToken string `json:"reviewToken"` // pass it back to ApproveProposal
 }
 
 // DashboardEndpoint is one endpoint of a proposed rule.
@@ -225,10 +247,15 @@ func dashboardProvider(p gateway.Provider) DashboardProvider {
 // rfc3339 formats t for the dashboard, which shows it in local time; a zero
 // t is empty.
 func rfc3339(t time.Time) string {
+	return formatTime(t, time.RFC3339)
+}
+
+// formatTime formats t in UTC with layout; a zero t is empty.
+func formatTime(t time.Time, layout string) string {
 	if t.IsZero() {
 		return ""
 	}
-	return t.UTC().Format(time.RFC3339)
+	return t.UTC().Format(layout)
 }
 
 func dashboardSandbox(sb gateway.Sandbox) DashboardSandbox {
@@ -268,6 +295,19 @@ func dashboardSandbox(sb gateway.Sandbox) DashboardSandbox {
 			dp.Endpoints = append(dp.Endpoints, DashboardEndpoint(ep))
 		}
 		d.Proposals = append(d.Proposals, dp)
+	}
+	for _, p := range sb.Decided {
+		d.Decided = append(d.Decided, DashboardDecided{
+			ID:          p.ID,
+			Approved:    p.Approved,
+			Destination: p.Destination,
+			Binary:      p.Binary,
+			DecidedAt:   formatTime(p.Decided, time.RFC3339Nano),
+			Label:       p.Label,
+			Note:        p.Note,
+			Blocked:     p.ApplicationError != "",
+			ReviewToken: p.ReviewToken,
+		})
 	}
 	for _, svc := range sb.Services {
 		d.Services = append(d.Services, DashboardService{Name: cmp.Or(svc.Name, "-"), URL: svc.URL})
@@ -336,8 +376,8 @@ func (d *Dashboard) update(s DashboardStatus) {
 	d.app.Event.Emit(statusEvent, s)
 }
 
-// ApproveProposal approves the policy proposal id of the sandbox
-// workspace/name with the review token the dashboard got with it. It
+// ApproveProposal approves the pending or rejected policy proposal id of
+// the sandbox workspace/name with the review token the dashboard got with it. It
 // returns why that failed, or "" on success.
 func (d *Dashboard) ApproveProposal(workspace, name, id, reviewToken string) string {
 	err := gateway.Approve(context.Background(), workspace, name, id, reviewToken)
@@ -352,6 +392,15 @@ func (d *Dashboard) RejectProposal(workspace, name, id, note string) string {
 	err := gateway.Reject(context.Background(), workspace, name, id, note)
 	d.refresh()
 	return actionError("Reject", err)
+}
+
+// RevokeProposal revokes the approved policy proposal id of the sandbox
+// workspace/name: the gateway rejects it and takes its rule out of the
+// sandbox's policy. It returns why that failed, or "" on success.
+func (d *Dashboard) RevokeProposal(workspace, name, id string) string {
+	err := gateway.Revoke(context.Background(), workspace, name, id)
+	d.refresh()
+	return actionError("Revoke", err)
 }
 
 // StopResult is the outcome of StopForward.

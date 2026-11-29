@@ -1,10 +1,11 @@
 <script lang="ts" module>
   import type {
+    DashboardDecided,
     DashboardProposal,
     DashboardSandbox,
   } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
 
-  import { groupProposals, host, moveSelection, type Group, type Sort } from "./proposals";
+  import { decidedFacts, groupProposals, host, moveSelection, type Group, type Sort } from "./proposals";
   import { full, seen } from "./time";
 
   // The state of the tab lives here, not in an instance, so it outlasts
@@ -41,6 +42,17 @@
   const failed = $state<Record<string, string>>({});
   const done = $state<Record<string, boolean>>({});
 
+  // Per sandbox (sandboxKey): whether the "Decided" section is open.
+  const decidedOpen = $state<Record<string, boolean>>({});
+
+  // Per decided proposal ID: busy while a revoke or an approve runs, the
+  // text of the last failed one until the next click on that row, and after
+  // a success the decision it replaced (decisionOf), so the row stays locked
+  // until a poll round shows another decision.
+  const redeciding = $state<Record<string, boolean>>({});
+  const refused = $state<Record<string, string>>({});
+  const replaced = $state<Record<string, string>>({});
+
   // pendingProposals are the pending policy proposals of sb without those
   // just decided here; every count of them in the dashboard uses this list.
   export function pendingProposals(sb: DashboardSandbox): DashboardProposal[] {
@@ -49,11 +61,17 @@
 
   // forgetProposals drops the state of proposals that are not in ids, the
   // IDs of the pending proposals of all sandboxes, so switching sandboxes
-  // keeps the state; an undone proposal comes back under the same ID.
-  export function forgetProposals(ids: Set<string>) {
-    for (const record of [failed, done]) {
-      for (const id of Object.keys(record)) {
-        if (!ids.has(id)) delete record[id];
+  // keeps the state; an undone proposal comes back under the same ID. The
+  // same for decided proposals and decidedIds.
+  export function forgetProposals(ids: Set<string>, decidedIds: Set<string>) {
+    for (const [records, known] of [
+      [[failed, done], ids],
+      [[refused, replaced], decidedIds],
+    ] as const) {
+      for (const record of records) {
+        for (const id of Object.keys(record)) {
+          if (!known.has(id)) delete record[id];
+        }
       }
     }
   }
@@ -127,6 +145,37 @@
 
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
+  // The decided policy proposals, the latest decision first.
+  const decided = $derived(sandbox.decided ?? []);
+
+  // decisionOf names the decision d shows: its state and its time, which the
+  // gateway sets anew with every decision.
+  const decisionOf = (d: DashboardDecided) => `${d.approved} ${d.decidedAt}`;
+
+  // locked says that a revoke or an approve of d runs, or that it went
+  // through and the poll round showing it is still to come.
+  const locked = (d: DashboardDecided) => redeciding[d.id] || replaced[d.id] === decisionOf(d);
+
+  // redecide revokes the approved proposal d or approves the rejected one;
+  // the Go side asks for a poll round at once afterwards.
+  async function redecide(d: DashboardDecided) {
+    const { workspace, name } = sandbox;
+    const action = d.approved ? "Revoke" : "Approve";
+    redeciding[d.id] = true;
+    delete refused[d.id];
+    try {
+      const err = d.approved
+        ? await Dashboard.RevokeProposal(workspace, name, d.id)
+        : await Dashboard.ApproveProposal(workspace, name, d.id, d.reviewToken);
+      if (err) refused[d.id] = err;
+      else replaced[d.id] = decisionOf(d);
+    } catch (err) {
+      refused[d.id] = `${action} failed: ${err}. Try again.`;
+    } finally {
+      delete redeciding[d.id];
+    }
+  }
+
   // rowFacts is the line below a row's binary: "144 hits · last 15:30".
   function rowFacts(p: DashboardProposal): string {
     const parts: string[] = [];
@@ -177,10 +226,56 @@
   >
 {/snippet}
 
+<!-- The decided proposals, below the pending ones; closed until the user
+     opens it. -->
+{#snippet decidedSection()}
+  {@const open = decidedOpen[sandboxKey] ?? false}
+  <div class="groups">
+    <div class="group" class:open>
+      <button class="group-head" aria-expanded={open} onclick={() => (decidedOpen[sandboxKey] = !open)}>
+        <span class="chevron" aria-hidden="true">{open ? "▾" : "▸"}</span>
+        <span class="decided-title">Decided</span>
+        <span class="count">{decided.length}</span>
+      </button>
+      {#if open}
+        <ul>
+          {#each decided as d (d.id)}
+            <li class:failed={refused[d.id]}>
+              <span class="pick">
+                <span class="destination">{d.destination || "no destination"}</span>
+                <span class="binary">{d.binary || "unknown binary"}</span>
+                <span class="facts">
+                  <span class={d.approved ? "approved" : "rejected"} title={full(d.decidedAt)}
+                    >{d.approved ? "approved" : "rejected"}</span
+                  >{#each decidedFacts(d) as fact (fact)}{" · "}{fact}{/each}
+                </span>
+                {#if refused[d.id]}
+                  <span class="failure">{refused[d.id]}</span>
+                {/if}
+              </span>
+              <!-- The gateway refuses to approve a proposal it cannot apply. -->
+              {#if d.approved || !d.blocked}
+                <button class="reject" disabled={locked(d)} onclick={() => redecide(d)}
+                  >{d.approved ? "Revoke" : "Approve"}</button
+                >
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
+  </div>
+{/snippet}
+
 {#if proposalErr}
   <p class="error-box">{proposalErr}</p>
 {:else if proposals.length === 0}
-  <p class="none">No pending policy proposals.</p>
+  <div class="list">
+    <p class="none">No pending policy proposals.</p>
+    {#if decided.length > 0}
+      {@render decidedSection()}
+    {/if}
+  </div>
 {:else}
   <div class="proposals">
     <div class="list">
@@ -245,6 +340,9 @@
           </button>
         {/if}
       </div>
+      {#if decided.length > 0}
+        {@render decidedSection()}
+      {/if}
     </div>
 
     {#if selected}
@@ -377,6 +475,7 @@
   }
 
   .in,
+  .count,
   .totals,
   .hosts,
   .kicker,
@@ -486,6 +585,23 @@
 
   .totals {
     margin-left: auto;
+  }
+
+  .decided-title {
+    font-weight: 600;
+  }
+
+  .approved,
+  .rejected {
+    font-weight: 600;
+  }
+
+  .approved {
+    color: var(--ok);
+  }
+
+  .rejected {
+    color: var(--error-box-text);
   }
 
   .more > :first-child {

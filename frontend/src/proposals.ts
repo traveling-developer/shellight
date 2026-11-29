@@ -1,7 +1,7 @@
 // The list of the Proposals tab: pending policy proposals grouped by
-// destination, and the selection that follows them.
+// destination, the selection that follows them, and the decided ones.
 
-import type { DashboardProposal } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
+import type { DashboardDecided, DashboardProposal } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
 
 // Sort orders of the list: by denied connections, or by the latest one.
 export type Sort = "hits" | "newest";
@@ -78,4 +78,13 @@ export function moveSelection(before: string[][], now: string[][], selected: str
     if (neighbour) return neighbour;
   }
   return now[0]?.[0] ?? "";
+}
+
+// decidedFacts is what a decided proposal's row says after "approved" or
+// "rejected": how an approved one passed the gateway's checks, and for a
+// rejected one that the gateway cannot apply it and the note sent with the
+// reject.
+export function decidedFacts(d: DashboardDecided): string[] {
+  if (d.approved) return d.label ? [d.label] : [];
+  return [d.blocked ? "application blocked" : "", d.note ? `“${d.note}”` : ""].filter(Boolean);
 }

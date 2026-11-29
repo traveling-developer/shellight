@@ -46,6 +46,8 @@
   );
   // The IDs of all pending policy proposals, of every sandbox.
   const proposalIds = $derived(new Set(sandboxes.flatMap((sb) => (sb.proposals ?? []).map((p) => p.id))));
+  // The IDs of all decided policy proposals, of every sandbox.
+  const decidedIds = $derived(new Set(sandboxes.flatMap((sb) => (sb.decided ?? []).map((d) => d.id))));
   // The keys of all running port forwards, of every sandbox.
   const forwardKeys = $derived(
     new Set(sandboxes.flatMap((sb) => (sb.forwards ?? []).map((f) => forwardKey(sb.workspace, sb.name, f.port)))),
@@ -202,6 +204,7 @@
         serviceErr={status?.serviceErr ?? ""}
         providerErr={status?.providerErr ?? ""}
         {proposalIds}
+        {decidedIds}
         {forwardKeys}
         round={status?.round ?? 0}
         onWorkspace={() => selectWorkspace(selectedSandbox.workspace)}

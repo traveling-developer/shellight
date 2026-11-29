@@ -20,6 +20,14 @@ func withProposals(gw string, ps ...gateway.PolicyProposal) gateway.Status {
 	}}}
 }
 
+// withDecided is a status of gateway gw whose sandbox team/fwtest has no
+// pending proposals and the decided ones ds.
+func withDecided(gw string, ds ...gateway.DecidedProposal) gateway.Status {
+	s := withProposals(gw)
+	s.Info.Sandboxes[0].Decided = ds
+	return s
+}
+
 // ids returns the proposal IDs per sandbox of notices.
 func ids(notices []notice) map[string][]string {
 	if len(notices) == 0 {
@@ -46,6 +54,11 @@ func TestProposalTracker(t *testing.T) {
 		{"pending at start does not notify", []round{
 			{withProposals("gw", proposal("c1", "")), nil},
 			{withProposals("gw", proposal("c1", "")), nil},
+		}},
+		{"a decided proposal does not notify, also when it is revoked", []round{
+			{withProposals("gw", proposal("c1", "")), nil},
+			{withDecided("gw", gateway.DecidedProposal{ID: "c1", Approved: true}), nil},
+			{withDecided("gw", gateway.DecidedProposal{ID: "c1"}), nil},
 		}},
 		{"new proposals notify once, bundled per sandbox", []round{
 			{withProposals("gw", proposal("c1", "")), nil},

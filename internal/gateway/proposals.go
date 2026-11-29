@@ -67,34 +67,127 @@ type ProposalEndpoint struct {
 	Deny  []string
 }
 
-// attachProposals reads the pending policy proposals of each sandbox. If
-// one read fails, no sandbox gets proposals.
+// DecidedProposal is an approved or rejected chunk of a sandbox's policy
+// draft. It stays in the draft and can be decided again: an approved one
+// revoked, a rejected one approved.
+type DecidedProposal struct {
+	ID       string // chunk ID
+	Approved bool   // else rejected
+	// Destination is the host:port of the rule's first endpoint, as in
+	// openshell term; empty without an endpoint.
+	Destination string
+	Binary      string // the binary that made the request
+	Decided     time.Time
+	// Label says how an approved proposal passed the gateway's checks:
+	// "auto-approved", "reviewed", or empty if the checks said nothing.
+	// It is openshell term's guess from the prover's result, so a clean
+	// proposal a human approved reads "auto-approved" too.
+	Label string
+	// Note is what the reviewer (or the gateway, for a superseded
+	// proposal) told the agent with the reject; empty if approved.
+	Note string
+	// ApplicationError is why the gateway cannot apply the proposed rule,
+	// else empty.
+	ApplicationError string
+	// ReviewToken binds an approval of a rejected proposal to it as this
+	// poll round read it.
+	ReviewToken string
+}
+
+// attachProposals reads the pending and the decided policy proposals of
+// each sandbox. If one read fails, no sandbox gets any.
 func attachProposals(ctx context.Context, sdk v1.ClientInterface, sbs []Sandbox) error {
-	all := make([][]PolicyProposal, len(sbs))
+	type draft struct {
+		pending []PolicyProposal
+		decided []DecidedProposal
+	}
+	all := make([]draft, len(sbs))
 	for i, sb := range sbs {
-		ps, err := fetchProposals(ctx, sdk, sb.Workspace, sb.Name)
+		ps, ds, err := fetchProposals(ctx, sdk, sb.Workspace, sb.Name)
 		if err != nil {
 			return err
 		}
-		all[i] = ps
+		all[i] = draft{ps, ds}
 	}
 	for i := range sbs {
-		sbs[i].Proposals = all[i]
+		sbs[i].Proposals, sbs[i].Decided = all[i].pending, all[i].decided
 	}
 	return nil
 }
 
-// fetchProposals reads the pending draft chunks of a sandbox. A sandbox
-// deleted since it was listed has none.
-func fetchProposals(ctx context.Context, sdk v1.ClientInterface, workspace, name string) ([]PolicyProposal, error) {
-	draft, err := sdk.Policy().GetDraft(ctx, workspace, name, v1.WithStatusFilter("pending"))
+// fetchProposals reads the draft chunks of a sandbox in one call, as
+// openshell term does, and returns the pending and the decided ones. A
+// sandbox deleted since it was listed has none.
+func fetchProposals(ctx context.Context, sdk v1.ClientInterface, workspace, name string) ([]PolicyProposal, []DecidedProposal, error) {
+	draft, err := sdk.Policy().GetDraft(ctx, workspace, name)
 	if v1.IsNotFound(err) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("policy draft of %s/%s: %w", workspace, name, err)
+		return nil, nil, fmt.Errorf("policy draft of %s/%s: %w", workspace, name, err)
 	}
-	return proposals(draft.Chunks), nil
+	var pending []v1.PolicyChunk
+	for _, c := range draft.Chunks {
+		if c.Status == statusPending {
+			pending = append(pending, c)
+		}
+	}
+	return proposals(pending), decided(draft.Chunks), nil
+}
+
+// The chunk statuses of the gateway.
+const (
+	statusPending  = "pending"
+	statusApproved = "approved"
+	statusRejected = "rejected"
+)
+
+// decided turns the approved and the rejected chunks into decided
+// proposals, the latest decision first; chunks decided at the same time are
+// sorted by ID. Chunks with another status are left out.
+func decided(chunks []v1.PolicyChunk) []DecidedProposal {
+	var ds []DecidedProposal
+	for _, c := range chunks {
+		if c.Status != statusApproved && c.Status != statusRejected {
+			continue
+		}
+		d := DecidedProposal{
+			ID:               c.ID,
+			Approved:         c.Status == statusApproved,
+			Binary:           c.Binary,
+			Decided:          c.DecidedAt,
+			ApplicationError: strings.TrimSpace(c.ApplicationError),
+			ReviewToken:      c.ReviewToken,
+		}
+		if d.Approved {
+			d.Label = approvalLabel(d.ApplicationError, c.ValidationResult)
+		} else {
+			// Only for a rejected chunk: the gateway keeps the reason
+			// when the chunk is approved later, and through a later
+			// reject without one.
+			d.Note = oneLine(c.RejectionReason)
+		}
+		if r := c.ProposedRule; r != nil && len(r.Endpoints) > 0 {
+			d.Destination = endpoints(r.Endpoints[0])[0].HostPort
+		}
+		ds = append(ds, d)
+	}
+	slices.SortFunc(ds, func(a, b DecidedProposal) int {
+		return cmp.Or(b.Decided.Compare(a.Decided), cmp.Compare(a.ID, b.ID))
+	})
+	return ds
+}
+
+// approvalLabel words how an approved proposal passed the gateway's
+// checks, as openshell term does.
+func approvalLabel(applicationError, validation string) string {
+	switch validation = strings.TrimSpace(validation); {
+	case applicationError != "" || validation == "":
+		return ""
+	case validation == noFindings:
+		return "auto-approved"
+	}
+	return "reviewed"
 }
 
 // proposals turns chunks into proposals, newest first; chunks created at
@@ -281,6 +374,18 @@ func Approve(ctx context.Context, workspace, sandbox, chunkID, reviewToken strin
 // binding limit; the dashboard's input caps the note at as many UTF-16 code
 // units, which is the same or stricter, so a note typed there is never cut.
 const maxRejectNote = 200
+
+// revokeNote is the reason Revoke sends.
+const revokeNote = "Revoked by the reviewer."
+
+// Revoke rejects the approved policy proposal chunkID of a sandbox on the
+// active gateway: the gateway takes the proposal's rule out of the sandbox's
+// policy. openshell term sends no reason with it, but the gateway (0.1.10)
+// then keeps the reason of an earlier reject, which would read as the note
+// of this one; so Revoke sends revokeNote.
+func Revoke(ctx context.Context, workspace, sandbox, chunkID string) error {
+	return Reject(ctx, workspace, sandbox, chunkID, revokeNote)
+}
 
 // Reject rejects the policy proposal chunkID of a sandbox on the active
 // gateway. note is sent as the reason, which the agent reads back to revise

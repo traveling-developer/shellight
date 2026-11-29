@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { destination, groupProposals, host, moveSelection } from "./proposals.ts";
+import { decidedFacts, destination, groupProposals, host, moveSelection } from "./proposals.ts";
 
 // p is a proposal for hostPort with hits denied connections, the last one
 // seen at minute of 27 Nov 2026, 15:00 UTC.
@@ -92,4 +92,13 @@ test("moveSelection", () => {
   assert.equal(moveSelection([], before, ""), "a"); // nothing selected yet
   assert.equal(moveSelection(before, before, "unknown"), "a");
   assert.equal(moveSelection(before, [], "a"), "");
+});
+
+test("decidedFacts", () => {
+  const d = (more) => ({ approved: false, label: "", note: "", blocked: false, ...more });
+  assert.deepEqual(decidedFacts(d({ approved: true })), []);
+  assert.deepEqual(decidedFacts(d({ approved: true, label: "auto-approved" })), ["auto-approved"]);
+  assert.deepEqual(decidedFacts(d({})), []);
+  assert.deepEqual(decidedFacts(d({ note: "too broad" })), ["“too broad”"]);
+  assert.deepEqual(decidedFacts(d({ note: "too broad", blocked: true })), ["application blocked", "“too broad”"]);
 });

@@ -15,7 +15,7 @@ import (
 
 // withDrafts wraps an SDK client (the fake's GetDraft is unimplemented) so
 // that GetDraft returns the chunks of drafts["workspace/name"] that match
-// the status filter, or NotFound. GetDraft of the sandbox named fail fails.
+// the status filter (shellight sets none), or NotFound. GetDraft of the sandbox named fail fails.
 type withDrafts struct {
 	v1.ClientInterface
 	drafts map[string][]v1.PolicyChunk
@@ -202,13 +202,15 @@ func TestAttachProposals(t *testing.T) {
 		"default/a": {apt, chunk("c2", "rejected", "evil.example", 443, "/usr/bin/curl")},
 	}}
 
-	t.Run("pending only, sandbox gone", func(t *testing.T) {
+	t.Run("pending and decided, sandbox gone", func(t *testing.T) {
 		sbs := []Sandbox{{Name: "a", Workspace: "default"}, {Name: "gone", Workspace: "default"}}
 		if err := attachProposals(ctx, c, sbs); err != nil {
 			t.Fatal(err)
 		}
 		want := []Sandbox{
-			{Name: "a", Workspace: "default", Proposals: []PolicyProposal{{ID: "c1", Endpoints: l4("ports.ubuntu.com:80"), Binary: apt.Binary}}},
+			{Name: "a", Workspace: "default",
+				Proposals: []PolicyProposal{{ID: "c1", Endpoints: l4("ports.ubuntu.com:80"), Binary: apt.Binary}},
+				Decided:   []DecidedProposal{{ID: "c2", Destination: "evil.example:443", Binary: "/usr/bin/curl"}}},
 			{Name: "gone", Workspace: "default"},
 		}
 		if !reflect.DeepEqual(sbs, want) {
@@ -219,10 +221,56 @@ func TestAttachProposals(t *testing.T) {
 		c := c
 		c.fail = "b"
 		sbs := []Sandbox{{Name: "a", Workspace: "default"}, {Name: "b", Workspace: "default"}}
-		if err := attachProposals(ctx, c, sbs); err == nil || sbs[0].Proposals != nil {
+		if err := attachProposals(ctx, c, sbs); err == nil || sbs[0].Proposals != nil || sbs[0].Decided != nil {
 			t.Errorf("attachProposals = %v, sandboxes %+v", err, sbs)
 		}
 	})
+}
+
+func TestDecided(t *testing.T) {
+	t0 := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
+	c := func(id, status string, decided time.Duration, edit func(*v1.PolicyChunk)) v1.PolicyChunk {
+		c := chunk(id, status, "api.github.com", 443, "/usr/bin/gh")
+		c.DecidedAt = t0.Add(decided)
+		c.ReviewToken = "t-" + id
+		if edit != nil {
+			edit(&c)
+		}
+		return c
+	}
+	gh := func(d DecidedProposal, decided time.Duration) DecidedProposal {
+		d.Destination, d.Binary, d.Decided, d.ReviewToken = "api.github.com:443", "/usr/bin/gh", t0.Add(decided), "t-"+d.ID
+		return d
+	}
+	got := decided([]v1.PolicyChunk{
+		c("plain", "approved", time.Minute, nil),
+		c("pending", "pending", 0, nil),
+		c("other", "superseded", 0, nil),
+		c("auto", "approved", 3*time.Minute, func(c *v1.PolicyChunk) { c.ValidationResult = " prover: no new findings\n" }),
+		c("reviewed", "approved", 2*time.Minute, func(c *v1.PolicyChunk) {
+			c.ValidationResult = "prover: 1 finding\ncredential_reach_expansion: gh"
+			c.RejectionReason = "an older note" // kept by the gateway, stale
+		}),
+		c("noted", "rejected", 5*time.Minute, func(c *v1.PolicyChunk) {
+			c.RejectionReason = " use the read-only\n rule instead "
+			c.ValidationResult = "prover: no new findings"
+		}),
+		c("blocked", "rejected", 4*time.Minute, func(c *v1.PolicyChunk) { c.ApplicationError = " policy version changed " }),
+		c("b", "rejected", time.Minute, nil),
+		{ID: "bare", Status: "approved", ApplicationError: "x", ValidationResult: "prover: no new findings"}, // no rule, never decided
+	})
+	want := []DecidedProposal{ // latest decision first, then by ID
+		gh(DecidedProposal{ID: "noted", Note: "use the read-only rule instead"}, 5*time.Minute),
+		gh(DecidedProposal{ID: "blocked", ApplicationError: "policy version changed"}, 4*time.Minute),
+		gh(DecidedProposal{ID: "auto", Approved: true, Label: "auto-approved"}, 3*time.Minute),
+		gh(DecidedProposal{ID: "reviewed", Approved: true, Label: "reviewed"}, 2*time.Minute),
+		gh(DecidedProposal{ID: "b"}, time.Minute),
+		gh(DecidedProposal{ID: "plain", Approved: true}, time.Minute),
+		{ID: "bare", Approved: true, ApplicationError: "x"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("decided =\n%+v\nwant\n%+v", got, want)
+	}
 }
 
 // TestLiveApproveOutdatedToken approves a proposal on the mTLS test gateway
@@ -264,6 +312,10 @@ func TestRejectNote(t *testing.T) {
 			t.Errorf("rejectNote(%q) = %q, want %q", in, got, want)
 		}
 	}
+	// An empty reason would leave an earlier reject's note on the proposal.
+	if got := rejectNote(revokeNote); got != revokeNote {
+		t.Errorf("rejectNote(revokeNote) = %q, want it unchanged", got)
+	}
 }
 
 // TestLiveRejectUnknown rejects a proposal that no sandbox on the mTLS
@@ -277,6 +329,20 @@ func TestLiveRejectUnknown(t *testing.T) {
 	err := Reject(context.Background(), sb.Workspace, sb.Name, "00000000-0000-0000-0000-000000000000", "  live test note  ")
 	if !v1.IsNotFound(err) {
 		t.Fatalf("Reject of an unknown proposal = %v, want NotFound", err)
+	}
+}
+
+// TestLiveRevokeUnknown revokes a proposal that no sandbox on the mTLS test
+// gateway has.
+func TestLiveRevokeUnknown(t *testing.T) {
+	s := livePoll(t, "test-gateway", "shellight-test", "mtls")
+	if len(s.Info.Sandboxes) == 0 {
+		t.Skip("no sandbox; run scripts/test-gateway.sh propose")
+	}
+	sb := s.Info.Sandboxes[0]
+	err := Revoke(context.Background(), sb.Workspace, sb.Name, "00000000-0000-0000-0000-000000000000")
+	if !v1.IsNotFound(err) {
+		t.Fatalf("Revoke of an unknown proposal = %v, want NotFound", err)
 	}
 }
 

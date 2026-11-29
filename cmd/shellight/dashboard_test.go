@@ -37,6 +37,11 @@ func TestDashboardStatus(t *testing.T) {
 						{ID: "c1", Endpoints: []gateway.ProposalEndpoint{{HostPort: "ports.ubuntu.com:80", Layer: "L4"}},
 							Binary: "/usr/lib/apt/methods/http", ReviewToken: "9369a70aac1c"},
 					},
+					Decided: []gateway.DecidedProposal{
+						{ID: "d2", Destination: "evil.example:443", Binary: "/usr/bin/curl", Decided: time.Date(2026, 11, 11, 9, 40, 0, 956e6, cet),
+							Note: "not this host", ApplicationError: "policy version changed", ReviewToken: "5b1e"},
+						{ID: "d1", Approved: true, Destination: "pypi.org:443", Binary: "/usr/bin/pip", Label: "auto-approved"},
+					},
 					Services: []gateway.Service{
 						{Name: "", URL: "https://default--a.openshell.localhost:17690/"},
 						{Name: "web", URL: "https://default--a--web.openshell.localhost:17690/"},
@@ -117,6 +122,11 @@ func TestDashboardStatus(t *testing.T) {
 								SecurityNotes: "Destination is a package registry.", ApplicationError: "policy version changed"},
 							{ID: "c1", Endpoints: []DashboardEndpoint{{HostPort: "ports.ubuntu.com:80", Layer: "L4"}}, Binary: "/usr/lib/apt/methods/http",
 								ReviewToken: "9369a70aac1c"},
+						},
+						Decided: []DashboardDecided{
+							{ID: "d2", Destination: "evil.example:443", Binary: "/usr/bin/curl", DecidedAt: "2026-11-11T08:40:00.956Z",
+								Note: "not this host", Blocked: true, ReviewToken: "5b1e"},
+							{ID: "d1", Approved: true, Destination: "pypi.org:443", Binary: "/usr/bin/pip", Label: "auto-approved"},
 						},
 						Services: []DashboardService{
 							{Name: "-", URL: "https://default--a.openshell.localhost:17690/"},
