@@ -96,11 +96,19 @@ type DashboardProvider struct {
 
 // DashboardSandbox is a sandbox in the dashboard sidebar and its details.
 type DashboardSandbox struct {
-	Name          string             `json:"name"`
-	Workspace     string             `json:"workspace"`
-	Phase         string             `json:"phase"`
-	State         string             `json:"state"`   // ok, busy, error, stopped or suspended: its status shape
-	Reason        string             `json:"reason"`  // why it failed (error) or what holds it up (busy), else empty
+	Name      string `json:"name"`
+	Workspace string `json:"workspace"`
+	Phase     string `json:"phase"`
+	State     string `json:"state"`  // ok, busy, error, stopped or suspended: its status shape
+	Reason    string `json:"reason"` // why it failed (error) or what holds it up (busy), else empty
+	// ExitCode is the exit code of its main process, in the phases it
+	// describes: Error, Completed and Stopped. Else nil, also if there is
+	// none.
+	ExitCode *int32 `json:"exitCode"`
+	// CanStop and CanStart say whether Stop and Start are offered in its
+	// phase.
+	CanStop       bool               `json:"canStop"`
+	CanStart      bool               `json:"canStart"`
 	Image         string             `json:"image"`   // of its template, else empty
 	Created       string             `json:"created"` // RFC 3339; the dashboard formats it
 	PolicyVersion uint32             `json:"policyVersion"`
@@ -241,6 +249,17 @@ func dashboardProvider(p gateway.Provider) DashboardProvider {
 	return DashboardProvider{Name: p.Name, Type: p.Type, ExpiresAt: rfc3339(p.ExpiresAt)}
 }
 
+// shownExitCode returns the exit code of sb if its phase is one the code
+// describes, else nil: a gateway (0.1.10) clears the code on a start, but
+// a sandbox in an automatic restart may still carry that of its last run.
+func shownExitCode(sb gateway.Sandbox) *int32 {
+	switch v1.SandboxPhase(sb.Phase) {
+	case v1.SandboxError, v1.SandboxCompleted, v1.SandboxStopped:
+		return sb.ExitCode
+	}
+	return nil
+}
+
 // rfc3339 formats t for the dashboard, which shows it in local time; a zero
 // t is empty.
 func rfc3339(t time.Time) string {
@@ -262,6 +281,9 @@ func dashboardSandbox(sb gateway.Sandbox) DashboardSandbox {
 		Phase:         sb.Phase,
 		State:         string(sb.State),
 		Reason:        sb.Reason,
+		ExitCode:      shownExitCode(sb),
+		CanStop:       sb.CanStop(),
+		CanStart:      sb.CanStart(),
 		Image:         sb.Image,
 		Created:       rfc3339(sb.Created),
 		PolicyVersion: sb.PolicyVersion,
@@ -401,24 +423,43 @@ func (d *Dashboard) RevokeProposal(workspace, name, id string) string {
 	return actionError("Revoke", err)
 }
 
-// StopResult is the outcome of StopForward.
-type StopResult struct {
-	// Error says why the stop failed, or is empty on success.
+// ActionResult is the outcome of an action whose effect only a later poll
+// round shows: StopForward, StopSandbox and StartSandbox.
+type ActionResult struct {
+	// Error says why the action failed, or is empty on success.
 	Error string `json:"error"`
-	// Round is the last poll round started before the stop returned: only
-	// a status with a higher round shows whether the forward still runs.
-	// The round StopForward asks for is one of them.
+	// Round is the last poll round started before the action returned:
+	// only a status with a higher round shows its effect, e.g. whether the
+	// forward still runs or the new phase of the sandbox. The round the
+	// action asks for is one of them.
 	Round uint64 `json:"round"`
+}
+
+// actionResult asks for a poll round at once and returns the outcome of
+// the action that ended with err.
+func (d *Dashboard) actionResult(action string, err error) ActionResult {
+	// Read before the kick, so the round it starts counts above.
+	round := d.rounds.Load()
+	d.refresh()
+	return ActionResult{Error: actionError(action, err), Round: round}
 }
 
 // StopForward stops the running port forward of port to the sandbox
 // workspace/name. The command line is never logged.
-func (d *Dashboard) StopForward(workspace, name string, port int) StopResult {
-	err := gateway.StopForward(context.Background(), workspace, name, port)
-	// Read before the kick, so the round it starts counts above.
-	round := d.rounds.Load()
-	d.refresh()
-	return StopResult{Error: actionError("Stop", err), Round: round}
+func (d *Dashboard) StopForward(workspace, name string, port int) ActionResult {
+	return d.actionResult("Stop", gateway.StopForward(context.Background(), workspace, name, port))
+}
+
+// StopSandbox stops the sandbox workspace/name, and then its port
+// forwards. It does not wait for phase Stopped.
+func (d *Dashboard) StopSandbox(workspace, name string) ActionResult {
+	return d.actionResult("Stop", gateway.StopSandbox(context.Background(), workspace, name))
+}
+
+// StartSandbox starts the sandbox workspace/name. It does not wait for
+// phase Ready.
+func (d *Dashboard) StartSandbox(workspace, name string) ActionResult {
+	return d.actionResult("Start", gateway.StartSandbox(context.Background(), workspace, name))
 }
 
 // ShellProblem returns why "Open shell" is unavailable, e.g. Ghostty is

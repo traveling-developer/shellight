@@ -39,6 +39,7 @@ func TestFetch(t *testing.T) {
 				{Type: "ConfigurationReady", Status: "True", Reason: "ConfigurationAccepted"},
 			},
 			CurrentPolicyVersion: 1,
+			ExitCode:             new(int32(3)),
 		},
 	})
 	f.AddSandbox("default", &types.Sandbox{
@@ -58,7 +59,7 @@ func TestFetch(t *testing.T) {
 			{Name: "ok", Workspace: "default", Phase: "Ready", State: StateOK, Created: created, PolicyVersion: 2,
 				Image: "ghcr.io/example/web:3", Providers: []string{"github", "anthropic"}},
 			{Name: "broken", Workspace: "team", Phase: "Error", State: StateError, Created: created, PolicyVersion: 1,
-				Reason: "Canonical main process exited with status 3"},
+				Reason: "Canonical main process exited with status 3", ExitCode: new(int32(3)), MainProcessFailed: true},
 		},
 	}
 	if !reflect.DeepEqual(info, want) {
@@ -164,6 +165,13 @@ func TestStateOf(t *testing.T) {
 		{"error without conditions", types.SandboxError, nil, StateError, ""},
 		{"rejected configuration", types.SandboxProvisioning, rejected,
 			StateError, "credentialed endpoint api.example.com:443 requires L7 inspection"},
+		{"status in lower case", types.SandboxProvisioning,
+			[]types.SandboxCondition{cond("ConfigurationReady", "true", "ConfigurationAccepted", "accepted"),
+				cond("Ready", "false", "ConfigurationInvalid", "bad endpoint")},
+			StateError, "bad endpoint"},
+		{"true in lower case is no reason", types.SandboxStarting,
+			[]types.SandboxCondition{cond("ConfigurationReady", "true", "ConfigurationAccepted", "accepted")},
+			StateBusy, ""},
 		// As the test gateway reports a stopped sandbox, started again with a
 		// configuration it now rejects.
 		{"rejected configuration while starting", types.SandboxStarting,

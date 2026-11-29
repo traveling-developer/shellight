@@ -7,6 +7,21 @@
   // runs, and the text of the last failed one until the next click.
   const shellBusy = $state<Record<string, boolean>>({});
   const shellFailed = $state<Record<string, string>>({});
+  // Likewise the lifecycle action ("Stop" or "Start") that runs. It stays
+  // after a successful call, with the last poll round started before it
+  // returned, until a later round shows the new phase: the buttons still
+  // follow the old phase until then. Go passes on the round it asks for
+  // after the action even if nothing changed, so such a round always comes.
+  const lifecycleBusy = $state<Record<string, { action: "Stop" | "Start"; round?: number }>>({});
+  // The text of the last failed lifecycle action, with the sandbox as it
+  // was then (seenAs), until the next click or until the sandbox changes.
+  const lifecycleFailed = $state<Record<string, { text: string; seen: string }>>({});
+
+  const keyOf = (sb: DashboardSandbox) => `${sb.workspace}/${sb.name}`;
+
+  // seenAs tells a sandbox in another phase, or a new one of the same
+  // name, from sb.
+  const seenAs = (sb: DashboardSandbox) => `${sb.phase} ${sb.created}`;
 </script>
 
 <script lang="ts">
@@ -69,7 +84,7 @@
     return () => window.removeEventListener("focus", check);
   });
 
-  const key = $derived(`${sandbox.workspace}/${sandbox.name}`);
+  const key = $derived(keyOf(sandbox));
 
   async function openShell() {
     const { workspace, name } = sandbox;
@@ -86,6 +101,45 @@
     }
   }
 
+  // Busy until a poll round after the call shows the new phase; after a
+  // failed call the phase is the old one and the buttons come back at once.
+  async function lifecycle(action: "Stop" | "Start") {
+    const { workspace, name } = sandbox;
+    const k = key;
+    const seen = seenAs(sandbox);
+    lifecycleBusy[k] = { action };
+    delete lifecycleFailed[k];
+    try {
+      const call = action === "Stop" ? Dashboard.StopSandbox : Dashboard.StartSandbox;
+      const res = await call(workspace, name);
+      if (res.error) {
+        lifecycleFailed[k] = { text: res.error, seen };
+        delete lifecycleBusy[k];
+      } else {
+        lifecycleBusy[k] = { action, round: res.round };
+      }
+    } catch (err) {
+      lifecycleFailed[k] = { text: `${action} failed: ${err}.`, seen };
+      delete lifecycleBusy[k];
+    }
+  }
+
+  // Forget, also for other sandboxes, the actions a later poll round has
+  // answered, and the failures of sandboxes that have changed phase, are
+  // gone or were created anew: the text is about the sandbox as it was. A
+  // round without sandboxes, e.g. of an unreachable gateway, says nothing
+  // about them and keeps the failures.
+  $effect(() => {
+    for (const [k, busy] of Object.entries(lifecycleBusy)) {
+      if (busy.round !== undefined && round > busy.round) delete lifecycleBusy[k];
+    }
+    if (sandboxes.length === 0) return;
+    const seen = new Map(sandboxes.map((sb) => [keyOf(sb), seenAs(sb)]));
+    for (const [k, failed] of Object.entries(lifecycleFailed)) {
+      if (seen.get(k) !== failed.seen) delete lifecycleFailed[k];
+    }
+  });
+
   const ready = $derived(sandbox.phase === "Ready");
 </script>
 
@@ -95,23 +149,45 @@
       <h1>{sandbox.name}</h1>
       <p class="subtitle">
         <StatusShape state={sandbox.state} />
-        <span>{sandbox.phase} · {sandbox.workspace}{sandbox.image ? " ·" : ""}</span>
+        <span>
+          {sandbox.phase}{sandbox.exitCode == null ? "" : ` · exit ${sandbox.exitCode}`} · {sandbox.workspace}{sandbox.image
+            ? " ·"
+            : ""}
+        </span>
         {#if sandbox.image}
           <span class="image">{sandbox.image}</span>
         {/if}
       </p>
     </div>
-    <!-- Lifecycle actions follow here. -->
     <div class="actions">
-      <!-- A disabled button shows no tooltip, so its wrapper carries it. -->
-      <span title={ready ? undefined : "The sandbox is not Ready."}>
-        <button class="action" disabled={!ready || !!shellProblem || shellBusy[key]} onclick={openShell}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <path d="M5 8l4 4-4 4M12 17h7"></path>
-          </svg>
-          Open shell
-        </button>
-      </span>
+      <!-- What the phase does not allow is disabled, not hidden. A disabled
+           button shows no tooltip, so its wrapper carries it. -->
+      <div class="buttons">
+        <span title={ready ? undefined : "The sandbox is not Ready."}>
+          <button class="action" disabled={!ready || !!shellProblem || shellBusy[key]} onclick={openShell}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M5 8l4 4-4 4M12 17h7"></path>
+            </svg>
+            Open shell
+          </button>
+        </span>
+        <span title={sandbox.canStart ? undefined : "Start needs a sandbox that is Stopped, Completed, or failed with an exit code."}>
+          <button class="action" disabled={!sandbox.canStart || !!lifecycleBusy[key]} onclick={() => lifecycle("Start")}>
+            <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M4.5 2.8v10.4a.6.6 0 0 0 .9.5l8.4-5.2a.6.6 0 0 0 0-1L5.4 2.3a.6.6 0 0 0-.9.5z" fill="currentColor"></path>
+            </svg>
+            {lifecycleBusy[key]?.action === "Start" ? "Starting…" : "Start"}
+          </button>
+        </span>
+        <span title={sandbox.canStop ? undefined : "Stop needs a sandbox that is Ready, Completed or in Error."}>
+          <button class="action" disabled={!sandbox.canStop || !!lifecycleBusy[key]} onclick={() => lifecycle("Stop")}>
+            <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor"></rect>
+            </svg>
+            {lifecycleBusy[key]?.action === "Stop" ? "Stopping…" : "Stop"}
+          </button>
+        </span>
+      </div>
       {#if shellProblem}
         <span class="hint">{shellProblem}</span>
       {/if}
@@ -121,6 +197,9 @@
   <!-- Above the tabs, so every tab shows them. -->
   {#if shellFailed[key]}
     <p class="error-box">{shellFailed[key]}</p>
+  {/if}
+  {#if lifecycleFailed[key]}
+    <p class="error-box">{lifecycleFailed[key].text}</p>
   {/if}
   {#if sandbox.reason}
     <!-- Why it failed (error), or what holds it up (busy). -->
@@ -214,6 +293,13 @@
     align-items: flex-end;
     gap: 4px;
     margin-left: auto;
+  }
+
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
   }
 
   .action {

@@ -45,13 +45,17 @@ func TestDashboardStatus(t *testing.T) {
 						{Name: "", URL: "https://default--a.openshell.localhost:17690/"},
 						{Name: "web", URL: "https://default--a--web.openshell.localhost:17690/"},
 					}},
+				// An automatic restart: the exit code of the last run is not shown.
 				{Name: "b", Workspace: "default", Phase: "Starting", State: gateway.StateBusy, PolicyVersion: 1,
+					ExitCode: new(int32(1)), MainProcessFailed: true,
 					ProposalErr: "policy draft of default/b: unavailable",
 					Reason:      "Canonical main process exited; restart 3 scheduled in 40 seconds",
 					Created:     time.Date(2026, 11, 3, 9, 12, 0, 0, cet)},
 				{Name: "c", Workspace: "team", Phase: "Provisioning", State: gateway.StateError, PolicyVersion: 2,
 					Reason:  "credentialed endpoint api.example.com:443 requires L7 inspection",
 					Created: time.Date(2026, 11, 10, 18, 40, 0, 0, cet)},
+				{Name: "d", Workspace: "team", Phase: "Error", State: gateway.StateError,
+					Reason: "Canonical main process exited with status 3", ExitCode: new(int32(3)), MainProcessFailed: true},
 			},
 		}}
 
@@ -93,7 +97,7 @@ func TestDashboardStatus(t *testing.T) {
 			Workspaces: []DashboardWorkspace{ // also those with providers only
 				{Name: "default", Providers: []DashboardProvider{{Name: "anthropic", Type: "anthropic"}}},
 				{Name: "team",
-					Sandboxes: []DashboardSandbox{{Name: "a", Workspace: "team", Phase: "Ready", State: "ok",
+					Sandboxes: []DashboardSandbox{{Name: "a", Workspace: "team", Phase: "Ready", State: "ok", CanStop: true,
 						Created: "2026-11-11T09:00:00Z", PolicyVersion: 1, Providers: []string{"github", "anthropic"}}},
 					Providers: []DashboardProvider{{Name: "github", Type: "github", ExpiresAt: "2026-11-11T19:00:00Z"}}},
 			},
@@ -108,7 +112,7 @@ func TestDashboardStatus(t *testing.T) {
 			ServiceErr: "services: unavailable",
 			Workspaces: []DashboardWorkspace{
 				{Name: "default", Sandboxes: []DashboardSandbox{
-					{Name: "a", Workspace: "default", Phase: "Ready", State: "ok", Image: "ghcr.io/example/web:3",
+					{Name: "a", Workspace: "default", Phase: "Ready", State: "ok", CanStop: true, Image: "ghcr.io/example/web:3",
 						Created: "2026-11-11T08:12:00Z", PolicyVersion: 7,
 						Forwards: []DashboardForward{{HostPort: "localhost:5173", URL: "http://localhost:5173", Port: 5173}},
 						Proposals: []DashboardProposal{
@@ -138,6 +142,8 @@ func TestDashboardStatus(t *testing.T) {
 				{Name: "team", Sandboxes: []DashboardSandbox{
 					{Name: "c", Workspace: "team", Phase: "Provisioning", State: "error", Created: "2026-11-10T17:40:00Z", PolicyVersion: 2,
 						Reason: "credentialed endpoint api.example.com:443 requires L7 inspection"},
+					{Name: "d", Workspace: "team", Phase: "Error", State: "error",
+						Reason: "Canonical main process exited with status 3", ExitCode: new(int32(3)), CanStop: true, CanStart: true},
 				}},
 			},
 		}},

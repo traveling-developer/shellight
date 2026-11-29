@@ -18,6 +18,9 @@ Usage: $0 <command>
   propose  (re)create sandbox $PROPOSE_SANDBOX on the mTLS test gateway with two
            pending policy proposals (example.com:80, example.org:80) and the
            exposed service web (port 8000), using provider $PROPOSE_PROVIDER
+  lifecycle
+           (re)create sandbox $LIFECYCLE_SANDBOX on the mTLS test gateway for the live
+           test that stops and starts it
   cli ...  run an openshell command against the mTLS test gateway
 EOF
   exit 1
@@ -42,6 +45,7 @@ PLAIN_CLI_CONFIG="$PLAIN_DATA_DIR/cli-config"
 
 PROPOSE_SANDBOX="proptest"
 PROPOSE_PROVIDER="proptest-key"
+LIFECYCLE_SANDBOX="lifetest"
 
 log() { printf '==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -299,10 +303,39 @@ cmd_propose() {
   die "no two pending policy proposals in $PROPOSE_SANDBOX within 120 s"
 }
 
+# The live test stops and starts this sandbox; it has its own, so that
+# sandbox $PROPOSE_SANDBOX keeps its pending policy proposals.
+cmd_lifecycle() {
+  if os sandbox get "$LIFECYCLE_SANDBOX" >/dev/null 2>&1; then
+    log "deleting sandbox $LIFECYCLE_SANDBOX"
+    os sandbox delete "$LIFECYCLE_SANDBOX" >/dev/null
+    for _ in $(seq 30); do
+      os sandbox get "$LIFECYCLE_SANDBOX" >/dev/null 2>&1 || break
+      sleep 1
+    done
+    if os sandbox get "$LIFECYCLE_SANDBOX" >/dev/null 2>&1; then
+      die "sandbox $LIFECYCLE_SANDBOX not deleted within 30 s; try again"
+    fi
+  fi
+  log "creating sandbox $LIFECYCLE_SANDBOX"
+  os sandbox create --name "$LIFECYCLE_SANDBOX" --detach --no-tty --no-auto-providers -- \
+    sleep infinity >/dev/null
+  log "waiting for sandbox $LIFECYCLE_SANDBOX to be Ready"
+  for _ in $(seq 40); do
+    if os sandbox list -o json 2>/dev/null |
+      jq -e --arg n "$LIFECYCLE_SANDBOX" '.sandboxes[] | select(.name == $n and .phase == "Ready")' >/dev/null; then
+      return
+    fi
+    sleep 3
+  done
+  die "sandbox $LIFECYCLE_SANDBOX not Ready within 120 s"
+}
+
 case "${1:-}" in
   up) cmd_up ;;
   down) cmd_down ;;
   propose) cmd_propose ;;
+  lifecycle) cmd_lifecycle ;;
   cli) shift; os "$@" ;;
   *) usage ;;
 esac

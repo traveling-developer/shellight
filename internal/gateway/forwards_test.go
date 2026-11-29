@@ -151,6 +151,24 @@ func TestLiveStopForward(t *testing.T) {
 	}
 	sb := s.Info.Sandboxes[i]
 	port := freePort(t)
+	ctx := context.Background()
+	startForward(t, sb, port)
+	want := Forward{Workspace: sb.Workspace, Sandbox: sb.Name, Bind: "127.0.0.1", Port: port}
+	if !hasForward(t, want) {
+		t.Fatalf("forward %+v not running after start", want)
+	}
+	if err := StopForward(ctx, sb.Workspace, sb.Name, port); err != nil {
+		t.Fatal(err)
+	}
+	if hasForward(t, want) {
+		t.Errorf("forward %+v still running after StopForward", want)
+	}
+}
+
+// startForward starts a forward of port to sandbox sb with the CLI and
+// stops it when the test ends.
+func startForward(t *testing.T, sb Sandbox, port int) {
+	t.Helper()
 	bin, err := cliPath()
 	if err != nil {
 		t.Fatal(err)
@@ -171,16 +189,6 @@ func TestLiveStopForward(t *testing.T) {
 		t.Fatalf("openshell forward start: %v", err)
 	}
 	t.Cleanup(func() { _ = StopForward(ctx, sb.Workspace, sb.Name, port) })
-	want := Forward{Workspace: sb.Workspace, Sandbox: sb.Name, Bind: "127.0.0.1", Port: port}
-	if !hasForward(t, want) {
-		t.Fatalf("forward %+v not running after start", want)
-	}
-	if err := StopForward(ctx, sb.Workspace, sb.Name, port); err != nil {
-		t.Fatal(err)
-	}
-	if hasForward(t, want) {
-		t.Errorf("forward %+v still running after StopForward", want)
-	}
 }
 
 // freePort returns a local port that is free right now.

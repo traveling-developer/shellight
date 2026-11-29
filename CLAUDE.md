@@ -43,14 +43,16 @@ built app.
 - `task check`: go vet, all tests and the frontend type check (`svelte-check`)
 - `task app`: build the frontend (`frontend/`, Svelte), then cross build and
   ad hoc sign `build/bin/shellight.app` (darwin/arm64)
-- `scripts/test-gateway.sh up | down | propose | cli <openshell args>`: local
-  test gateway (mTLS) on nested Podman. `propose` (re)creates sandbox
+- `scripts/test-gateway.sh up | down | propose | lifecycle | cli <openshell args>`:
+  local test gateway (mTLS) on nested Podman. `propose` (re)creates sandbox
   `proptest` with two pending policy proposals; approve and reject use them
-  up. `up` also starts a second gateway without TLS (auth mode plaintext, no
+  up. `lifecycle` (re)creates sandbox `lifetest`, which the live test stops
+  and starts. `up` also starts a second gateway without TLS (auth mode plaintext, no
   sandboxes, config under `.dev/test-gateway-plaintext/`)
 - `SHELLIGHT_LIVE=1 go test ./internal/gateway -run Live -v`: live tests
   against both test gateways; they need a pending proposal (`propose`) and
-  never approve or reject one for real
+  never approve or reject one for real; the stop/start test is skipped
+  without `lifetest` (`lifecycle`)
 - OpenShell upgrade: the SDK in `go.mod`, `OPENSHELL_VERSION` and its
   checksums in `.devcontainer/Dockerfile` and `GATEWAY_IMAGE` (with digest) in
   `scripts/test-gateway.sh` move together; then `down`, `up`, `propose`. `up`

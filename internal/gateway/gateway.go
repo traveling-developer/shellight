@@ -75,12 +75,19 @@ type Sandbox struct {
 	// Reason says why the sandbox failed if State is StateError, or what
 	// holds it up if State is StateBusy; it may be empty then. Always empty
 	// otherwise.
-	Reason        string
-	Image         string // of its template; empty if the gateway names none
-	Created       time.Time
-	PolicyVersion uint32
-	Forwards      []Forward        // running ones, sorted by port
-	Proposals     []PolicyProposal // pending ones, newest first
+	Reason string
+	// ExitCode is the exit code of its main process; nil if the gateway
+	// gives none.
+	ExitCode *int32
+	// MainProcessFailed says that the gateway gives a failed main process
+	// as why it is not ready (condition Ready False for reason
+	// MainProcessFailed).
+	MainProcessFailed bool
+	Image             string // of its template; empty if the gateway names none
+	Created           time.Time
+	PolicyVersion     uint32
+	Forwards          []Forward        // running ones, sorted by port
+	Proposals         []PolicyProposal // pending ones, newest first
 	// Decided are the approved and the rejected policy proposals, the
 	// latest decision first.
 	Decided []DecidedProposal
@@ -310,15 +317,17 @@ func fetch(ctx context.Context, sdk v1.ClientInterface) (Info, error) {
 			image = s.Spec.Template.Image
 		}
 		info.Sandboxes = append(info.Sandboxes, Sandbox{
-			Name:          s.Name,
-			Workspace:     s.Workspace,
-			Phase:         string(s.Status.Phase),
-			State:         state,
-			Reason:        reason,
-			Image:         image,
-			Created:       s.CreatedAt,
-			PolicyVersion: s.Status.CurrentPolicyVersion,
-			Providers:     s.Spec.Providers,
+			Name:              s.Name,
+			Workspace:         s.Workspace,
+			Phase:             string(s.Status.Phase),
+			State:             state,
+			Reason:            reason,
+			ExitCode:          s.Status.ExitCode,
+			MainProcessFailed: mainProcessFailed(s.Status.Conditions),
+			Image:             image,
+			Created:           s.CreatedAt,
+			PolicyVersion:     s.Status.CurrentPolicyVersion,
+			Providers:         s.Spec.Providers,
 		})
 	}
 	slices.SortFunc(info.Sandboxes, func(a, b Sandbox) int {
@@ -362,7 +371,7 @@ func stateOf(st v1.SandboxStatus) (State, string) {
 	// Provisioning, Starting, Stopping, Deleting, Suspending, Unknown
 	for _, c := range st.Conditions {
 		if (c.Type == "ConfigurationReady" || c.Type == "Ready") &&
-			c.Status == "False" && c.Reason == "ConfigurationInvalid" {
+			strings.EqualFold(c.Status, "False") && c.Reason == "ConfigurationInvalid" {
 			return StateError, cmp.Or(oneLine(c.Message), c.Reason)
 		}
 	}
@@ -373,10 +382,10 @@ func stateOf(st v1.SandboxStatus) (State, string) {
 }
 
 // firstNotTrue returns the first condition whose status is not "True", or
-// nil.
+// nil. Like everywhere in this package, the status counts in any case.
 func firstNotTrue(conds []v1.SandboxCondition) *v1.SandboxCondition {
 	for i := range conds {
-		if conds[i].Status != "True" {
+		if !strings.EqualFold(conds[i].Status, "True") {
 			return &conds[i]
 		}
 	}
