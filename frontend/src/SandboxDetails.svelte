@@ -7,21 +7,31 @@
   // runs, and the text of the last failed one until the next click.
   const shellBusy = $state<Record<string, boolean>>({});
   const shellFailed = $state<Record<string, string>>({});
-  // Likewise the lifecycle action ("Stop" or "Start") that runs. It stays
+  type Lifecycle = "Stop" | "Start" | "Restart";
+
+  // Likewise the lifecycle action that runs. A restart runs until the
+  // sandbox has stopped and its start is accepted. The action stays
   // after a successful call, with the last poll round started before it
   // returned, until a later round shows the new phase: the buttons still
   // follow the old phase until then. Go passes on the round it asks for
   // after the action even if nothing changed, so such a round always comes.
-  const lifecycleBusy = $state<Record<string, { action: "Stop" | "Start"; round?: number }>>({});
-  // The text of the last failed lifecycle action, with the sandbox as it
-  // was then (seenAs), until the next click or until the sandbox changes.
-  const lifecycleFailed = $state<Record<string, { text: string; seen: string }>>({});
+  const lifecycleBusy = $state<Record<string, { action: Lifecycle; round?: number }>>({});
+  // The text of the last failed lifecycle action, until the next click or
+  // until the sandbox changes: seen is the sandbox (seenAs) as the first
+  // poll round after round shows it. A failed restart may have left it in
+  // another phase than it had at the click, and may leave it in yet
+  // another one later, e.g. Stopped after a wait that timed out in
+  // Stopping: its text stays through any phase, until the sandbox is gone
+  // or created anew.
+  const lifecycleFailed = $state<
+    Record<string, { text: string; round: number; anyPhase: boolean; seen?: string }>
+  >({});
 
   const keyOf = (sb: DashboardSandbox) => `${sb.workspace}/${sb.name}`;
 
   // seenAs tells a sandbox in another phase, or a new one of the same
-  // name, from sb.
-  const seenAs = (sb: DashboardSandbox) => `${sb.phase} ${sb.created}`;
+  // name, from sb; with anyPhase only the new one.
+  const seenAs = (sb: DashboardSandbox, anyPhase = false) => (anyPhase ? sb.created : `${sb.phase} ${sb.created}`);
 </script>
 
 <script lang="ts">
@@ -101,32 +111,37 @@
     }
   }
 
+  const lifecycleCalls = {
+    Stop: Dashboard.StopSandbox,
+    Start: Dashboard.StartSandbox,
+    Restart: Dashboard.RestartSandbox,
+  };
+
   // Busy until a poll round after the call shows the new phase; after a
-  // failed call the phase is the old one and the buttons come back at once.
-  async function lifecycle(action: "Stop" | "Start") {
+  // failed call the buttons come back at once.
+  async function lifecycle(action: Lifecycle) {
     const { workspace, name } = sandbox;
     const k = key;
-    const seen = seenAs(sandbox);
+    const anyPhase = action === "Restart";
     lifecycleBusy[k] = { action };
     delete lifecycleFailed[k];
     try {
-      const call = action === "Stop" ? Dashboard.StopSandbox : Dashboard.StartSandbox;
-      const res = await call(workspace, name);
+      const res = await lifecycleCalls[action](workspace, name);
       if (res.error) {
-        lifecycleFailed[k] = { text: res.error, seen };
+        lifecycleFailed[k] = { text: res.error, round: res.round, anyPhase };
         delete lifecycleBusy[k];
       } else {
         lifecycleBusy[k] = { action, round: res.round };
       }
     } catch (err) {
-      lifecycleFailed[k] = { text: `${action} failed: ${err}.`, seen };
+      lifecycleFailed[k] = { text: `${action} failed: ${err}.`, round, anyPhase };
       delete lifecycleBusy[k];
     }
   }
 
   // Forget, also for other sandboxes, the actions a later poll round has
-  // answered, and the failures of sandboxes that have changed phase, are
-  // gone or were created anew: the text is about the sandbox as it was. A
+  // answered, and the failures of sandboxes that have changed phase (but
+  // for a failed restart), are gone or were created anew: the text is about the sandbox as it was. A
   // round without sandboxes, e.g. of an unreachable gateway, says nothing
   // about them and keeps the failures.
   $effect(() => {
@@ -134,9 +149,16 @@
       if (busy.round !== undefined && round > busy.round) delete lifecycleBusy[k];
     }
     if (sandboxes.length === 0) return;
-    const seen = new Map(sandboxes.map((sb) => [keyOf(sb), seenAs(sb)]));
+    const shown = new Map(sandboxes.map((sb) => [keyOf(sb), sb]));
     for (const [k, failed] of Object.entries(lifecycleFailed)) {
-      if (seen.get(k) !== failed.seen) delete lifecycleFailed[k];
+      const sb = shown.get(k);
+      const seen = sb && seenAs(sb, failed.anyPhase);
+      if (failed.seen === undefined) {
+        if (round > failed.round && seen) failed.seen = seen;
+        else if (round > failed.round) delete lifecycleFailed[k];
+      } else if (seen !== failed.seen) {
+        delete lifecycleFailed[k];
+      }
     }
   });
 
@@ -169,6 +191,15 @@
               <path d="M5 8l4 4-4 4M12 17h7"></path>
             </svg>
             Open shell
+          </button>
+        </span>
+        <span title={sandbox.canStop ? undefined : "Restart needs a sandbox that is Ready, Completed or in Error."}>
+          <button class="action" disabled={!sandbox.canStop || !!lifecycleBusy[key]} onclick={() => lifecycle("Restart")}>
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"></path>
+              <path d="M13.5 2.5v3h-3"></path>
+            </svg>
+            {lifecycleBusy[key]?.action === "Restart" ? "Restarting…" : "Restart"}
           </button>
         </span>
         <span title={sandbox.canStart ? undefined : "Start needs a sandbox that is Stopped, Completed, or failed with an exit code."}>

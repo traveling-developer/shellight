@@ -424,7 +424,7 @@ func (d *Dashboard) RevokeProposal(workspace, name, id string) string {
 }
 
 // ActionResult is the outcome of an action whose effect only a later poll
-// round shows: StopForward, StopSandbox and StartSandbox.
+// round shows: StopForward, StopSandbox, StartSandbox and RestartSandbox.
 type ActionResult struct {
 	// Error says why the action failed, or is empty on success.
 	Error string `json:"error"`
@@ -438,10 +438,16 @@ type ActionResult struct {
 // actionResult asks for a poll round at once and returns the outcome of
 // the action that ended with err.
 func (d *Dashboard) actionResult(action string, err error) ActionResult {
+	return d.result(actionError(action, err))
+}
+
+// result asks for a poll round at once and returns the outcome of an
+// action that failed with the text failure, or succeeded if it is empty.
+func (d *Dashboard) result(failure string) ActionResult {
 	// Read before the kick, so the round it starts counts above.
 	round := d.rounds.Load()
 	d.refresh()
-	return ActionResult{Error: actionError(action, err), Round: round}
+	return ActionResult{Error: failure, Round: round}
 }
 
 // StopForward stops the running port forward of port to the sandbox
@@ -460,6 +466,31 @@ func (d *Dashboard) StopSandbox(workspace, name string) ActionResult {
 // phase Ready.
 func (d *Dashboard) StartSandbox(workspace, name string) ActionResult {
 	return d.actionResult("Start", gateway.StartSandbox(context.Background(), workspace, name))
+}
+
+// RestartSandbox stops the sandbox workspace/name, waits until it has
+// stopped and starts it, with a poll round once it stops. It returns when
+// the start is accepted or a step failed, and runs on if the dashboard
+// closes meanwhile; a new dashboard does not know of it. If shellight
+// quits between the stop and the start, the sandbox stays Stopped. It
+// does not wait for phase Ready.
+func (d *Dashboard) RestartSandbox(workspace, name string) ActionResult {
+	return d.result(restartError(gateway.RestartSandbox(context.Background(), workspace, name, d.refresh)))
+}
+
+// restartError is the text a failed restart shows in the dashboard, or ""
+// if err is nil. Only a restart whose stop failed can be tried again as
+// it is.
+func restartError(err error) string {
+	var ns *gateway.NotStartedError
+	switch {
+	case !errors.As(err, &ns):
+		return actionError("Restart", err)
+	case ns.Stopped:
+		return fmt.Sprintf("Restart failed: the sandbox stopped, but the start failed: %s. Use Start.", errorCause(ns.Err))
+	default:
+		return fmt.Sprintf("Restart failed: %v.", ns.Err)
+	}
 }
 
 // ShellProblem returns why "Open shell" is unavailable, e.g. Ghostty is
@@ -494,18 +525,25 @@ func (d *Dashboard) refresh() {
 }
 
 // actionError is the text a failed action shows in the dashboard, or "" if
-// err is nil. Like openshell term, it shows the gateway's message as is.
+// err is nil.
 func actionError(action string, err error) string {
+	if err == nil {
+		return ""
+	}
+	return fmt.Sprintf("%s failed: %s. Try again.", action, errorCause(err))
+}
+
+// errorCause says why a gateway call failed with err. Like openshell
+// term, it shows the gateway's message as is.
+func errorCause(err error) string {
 	var se *v1.StatusError
 	switch {
-	case err == nil:
-		return ""
 	case v1.IsDeadlineExceeded(err):
-		return fmt.Sprintf("%s failed: the gateway did not answer in time. Try again.", action)
+		return "the gateway did not answer in time"
 	case errors.As(err, &se):
-		return fmt.Sprintf("%s failed: gateway returned “%s”. Try again.", action, se.Message)
+		return fmt.Sprintf("gateway returned “%s”", se.Message)
 	default:
-		return fmt.Sprintf("%s failed: %v. Try again.", action, err)
+		return err.Error()
 	}
 }
 

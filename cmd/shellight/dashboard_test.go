@@ -204,3 +204,23 @@ func TestActionError(t *testing.T) {
 		}
 	}
 }
+
+func TestRestartError(t *testing.T) {
+	refused := &v1.StatusError{Code: v1.ErrorConflict, Message: "refused"}
+	tests := []struct {
+		err  error
+		want string
+	}{
+		{nil, ""},
+		{refused, "Restart failed: gateway returned “refused”. Try again."},
+		{&gateway.NotStartedError{Stopped: true, Err: refused},
+			"Restart failed: the sandbox stopped, but the start failed: gateway returned “refused”. Use Start."},
+		{&gateway.NotStartedError{Err: errors.New("the sandbox is gone; it was not started")},
+			"Restart failed: the sandbox is gone; it was not started."},
+	}
+	for _, tt := range tests {
+		if got := restartError(tt.err); got != tt.want {
+			t.Errorf("restartError(%v) = %q, want %q", tt.err, got, tt.want)
+		}
+	}
+}
