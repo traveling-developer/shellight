@@ -136,16 +136,25 @@
     return parts.join(" · ");
   }
 
-  // decide approves or rejects p; the Go side asks for a poll round at once
-  // afterwards.
-  async function decide(p: DashboardProposal, approve: boolean) {
+  // The note to the agent that a reject of the selected proposal sends, from
+  // the detail panel or from its row: a new selection clears it, also the one
+  // that follows a reject; after a failed reject it stays.
+  let note = $state("");
+  $effect(() => {
+    void selectedId;
+    note = "";
+  });
+
+  // decide approves or rejects p, a reject with rejectNote; the Go side asks
+  // for a poll round at once afterwards.
+  async function decide(p: DashboardProposal, approve: boolean, rejectNote = "") {
     const { workspace, name } = sandbox;
     busy[p.id] = true;
     delete failed[p.id];
     try {
       const err = approve
         ? await Dashboard.ApproveProposal(workspace, name, p.id, p.reviewToken)
-        : await Dashboard.RejectProposal(workspace, name, p.id);
+        : await Dashboard.RejectProposal(workspace, name, p.id, rejectNote);
       if (err) failed[p.id] = err;
       else done[p.id] = true;
     } catch (err) {
@@ -156,12 +165,16 @@
   }
 </script>
 
+<!-- The note belongs to the selected proposal, so its row sends it too; any
+     other row rejects without one. -->
 {#snippet actions(p: DashboardProposal)}
   <!-- The gateway refuses to approve a proposal it cannot apply. -->
   {#if !p.applicationError}
     <button class="approve" disabled={busy[p.id]} onclick={() => decide(p, true)}>Approve</button>
   {/if}
-  <button class="reject" disabled={busy[p.id]} onclick={() => decide(p, false)}>Reject</button>
+  <button class="reject" disabled={busy[p.id]} onclick={() => decide(p, false, p.id === selectedId ? note : "")}
+    >Reject</button
+  >
 {/snippet}
 
 {#if proposalErr}
@@ -305,6 +318,18 @@
         {#if failed[selected.id]}
           <p class="error-box">{failed[selected.id]}</p>
         {/if}
+        <label class="note">
+          <span class="label">Note to the agent (optional, sent with Reject)</span>
+          <input
+            type="text"
+            maxlength="200"
+            placeholder="e.g. use the read-only L7 rule instead"
+            autocomplete="off"
+            spellcheck="false"
+            disabled={busy[selected.id]}
+            bind:value={note}
+          />
+        </label>
         <div class="detail-actions">
           {@render actions(selected)}
         </div>
@@ -672,6 +697,27 @@
     flex: 0 0 auto;
     margin-top: 1px;
     color: var(--busy);
+  }
+
+  .note {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .note input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 7px 8px;
+    border: 1px solid var(--button-border);
+    border-radius: 6px;
+    background: var(--button-bg);
+    color: var(--button-text);
+    font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  }
+
+  .note input:disabled {
+    opacity: 0.5;
   }
 
   .detail-actions {

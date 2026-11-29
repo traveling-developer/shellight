@@ -248,15 +248,33 @@ func TestLiveApproveOutdatedToken(t *testing.T) {
 	}
 }
 
+func TestRejectNote(t *testing.T) {
+	long := strings.Repeat("ä", maxRejectNote-1) + " bc"
+	for in, want := range map[string]string{
+		"":                               "",
+		" \n\t ":                         "",
+		"  use the read-only rule  ":     "use the read-only rule",
+		"too broad\r\n  use L7\tinstead": "too broad use L7 instead",
+		long:                             strings.Repeat("ä", maxRejectNote-1),
+		"no\x00 \x1b[31mred\u0085here":   "no [31mred here",
+		"a\u202eb\u2066c\u200fd":         "abcd",
+		"👩\u200d💻 ok":                    "👩\u200d💻 ok",
+	} {
+		if got := rejectNote(in); got != want {
+			t.Errorf("rejectNote(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 // TestLiveRejectUnknown rejects a proposal that no sandbox on the mTLS
-// test gateway has.
+// test gateway has, with a note.
 func TestLiveRejectUnknown(t *testing.T) {
 	s := livePoll(t, "test-gateway", "shellight-test", "mtls")
 	if len(s.Info.Sandboxes) == 0 {
 		t.Skip("no sandbox; run scripts/test-gateway.sh propose")
 	}
 	sb := s.Info.Sandboxes[0]
-	err := Reject(context.Background(), sb.Workspace, sb.Name, "00000000-0000-0000-0000-000000000000")
+	err := Reject(context.Background(), sb.Workspace, sb.Name, "00000000-0000-0000-0000-000000000000", "  live test note  ")
 	if !v1.IsNotFound(err) {
 		t.Fatalf("Reject of an unknown proposal = %v, want NotFound", err)
 	}

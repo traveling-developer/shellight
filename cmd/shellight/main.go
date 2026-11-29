@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"log"
+	"log/slog"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -31,7 +32,11 @@ func main() {
 		Name:        "shellight",
 		Description: "Menu bar app for OpenShell",
 		Services:    []application.Service{application.NewService(dash)},
-		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(frontend.Dist())},
+		// Wails logs every bound call with its arguments at debug level,
+		// among them the review token and the reject note. Never let that
+		// depend on the build tags or a log level.
+		Logger: slog.New(slog.DiscardHandler),
+		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(frontend.Dist())},
 		Mac: application.MacOptions{
 			// Menu bar app: no Dock icon (only while the dashboard is
 			// open), keep running without windows.

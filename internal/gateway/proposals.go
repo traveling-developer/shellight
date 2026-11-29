@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	v1 "github.com/ai-openshell/sdk-go/openshell/v1"
 	"github.com/ai-openshell/sdk-go/openshell/v1/types"
@@ -276,12 +277,41 @@ func Approve(ctx context.Context, workspace, sandbox, chunkID, reviewToken strin
 	})
 }
 
+// maxRejectNote is the longest note Reject sends, in runes. This is the
+// binding limit; the dashboard's input caps the note at as many UTF-16 code
+// units, which is the same or stricter, so a note typed there is never cut.
+const maxRejectNote = 200
+
 // Reject rejects the policy proposal chunkID of a sandbox on the active
-// gateway, without a reason.
-func Reject(ctx context.Context, workspace, sandbox, chunkID string) error {
+// gateway. note is sent as the reason, which the agent reads back to revise
+// its proposal; it may be empty. The gateway writes it to its log, so it
+// must hold no secrets, and it must never be logged here.
+func Reject(ctx context.Context, workspace, sandbox, chunkID, note string) error {
+	reason := rejectNote(note)
 	return onGateway(ctx, func(ctx context.Context, sdk v1.ClientInterface) error {
-		return sdk.Policy().RejectDraftChunk(ctx, workspace, sandbox, chunkID, "")
+		return sdk.Policy().RejectDraftChunk(ctx, workspace, sandbox, chunkID, reason)
 	})
+}
+
+// rejectNote is note as one line of at most maxRejectNote runes. The agent
+// reads it in a terminal, so control characters (an escape sequence pasted
+// along, say) become spaces and the bidi controls, which reorder the text
+// shown, are dropped. Other format characters stay: emoji and some scripts
+// need the zero width joiners.
+func rejectNote(note string) string {
+	note = oneLine(strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsControl(r):
+			return ' '
+		case unicode.Is(unicode.Bidi_Control, r):
+			return -1
+		}
+		return r
+	}, note))
+	if r := []rune(note); len(r) > maxRejectNote {
+		note = strings.TrimSpace(string(r[:maxRejectNote]))
+	}
+	return note
 }
 
 // onGateway runs do against the active gateway, read anew from the CLI

@@ -346,9 +346,10 @@ func (d *Dashboard) ApproveProposal(workspace, name, id, reviewToken string) str
 }
 
 // RejectProposal rejects the policy proposal id of the sandbox
-// workspace/name. It returns why that failed, or "" on success.
-func (d *Dashboard) RejectProposal(workspace, name, id string) string {
-	err := gateway.Reject(context.Background(), workspace, name, id)
+// workspace/name with a note to the agent, which may be empty. It returns
+// why that failed, or "" on success.
+func (d *Dashboard) RejectProposal(workspace, name, id, note string) string {
+	err := gateway.Reject(context.Background(), workspace, name, id, note)
 	d.refresh()
 	return actionError("Reject", err)
 }
