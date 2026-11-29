@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"log"
@@ -26,14 +27,22 @@ var (
 	errorDot   = trayicon.RGB{R: 0xff, G: 0x7a, B: 0x66}
 )
 
-// dot picks the status dot: error if the gateway is unreachable or a
-// sandbox failed, busy if a sandbox is between phases, else ok. A stopped
-// or suspended sandbox counts as settled.
+// dot picks the status dot from the gateway health and the sandbox states,
+// the worse of both: error if the gateway is unreachable or Unhealthy or a
+// sandbox failed, busy if the gateway is Degraded or a sandbox is between
+// phases, else ok. A stopped or suspended sandbox counts as settled, and a
+// gateway without a health (Unknown) does not change the dot.
 func dot(s gateway.Status) trayicon.RGB {
 	if s.Err != nil {
 		return errorDot
 	}
 	busy := false
+	switch gateway.State(healthState(s.Info.Health)) {
+	case gateway.StateError:
+		return errorDot
+	case gateway.StateBusy:
+		busy = true
+	}
 	for _, sb := range s.Info.Sandboxes {
 		switch sb.State {
 		case gateway.StateError:
@@ -54,7 +63,8 @@ type shapeColours struct {
 }
 
 // menuShapes are the status shapes of the menu's sandbox lines by state,
-// for a light (false) and a dark (true) menu, in the colours of the design
+// and under healthNone that of a gateway without a health, for a light
+// (false) and a dark (true) menu, in the colours of the design
 // mockups. A menu item image does not follow the menu's appearance, so the
 // menu is rebuilt when the system appearance changes.
 var menuShapes = map[bool]map[gateway.State][]byte{
@@ -82,6 +92,7 @@ func statusShapes(c shapeColours) map[gateway.State][]byte {
 		gateway.StateError:     trayicon.StatusShape(trayicon.Triangle, c.error),
 		gateway.StateStopped:   trayicon.StatusShape(trayicon.Square, c.stopped),
 		gateway.StateSuspended: trayicon.StatusShape(trayicon.PauseBars, c.suspended),
+		healthNone:             trayicon.StatusShape(trayicon.Ring, c.stopped),
 	}
 }
 
@@ -96,9 +107,13 @@ func authLabel(mode string) string {
 	return mode
 }
 
+// healthNone is the health state of a gateway whose health is Unknown or
+// missing, i.e. no result yet. The menu draws it as a grey dashed ring.
+const healthNone = "none"
+
 // healthState sorts a gateway health into the state that picks its shape
-// and colour: Healthy ok, Degraded busy, Unhealthy error; "none" for Unknown
-// and anything else, i.e. no result yet.
+// and colour: Healthy ok, Degraded busy, Unhealthy error; healthNone for
+// Unknown and anything else.
 func healthState(health string) string {
 	switch v1.ServiceStatus(health) {
 	case v1.ServiceStatusHealthy:
@@ -108,12 +123,23 @@ func healthState(health string) string {
 	case v1.ServiceStatusUnhealthy:
 		return string(gateway.StateError)
 	}
-	return "none"
+	return healthNone
 }
 
-// menuGatewayLine is the menu's gateway line of a reachable gateway.
+// healthShape is the status shape of a gateway health in a light or a dark
+// menu.
+func healthShape(health string, dark bool) []byte {
+	return menuShapes[dark][gateway.State(healthState(health))]
+}
+
+// menuGatewayLine is the menu's gateway line of a reachable gateway:
+// "Gateway: <name> · <Health> · v<version>", without the version if the
+// gateway sends none.
 func menuGatewayLine(s gateway.Status) string {
-	line := "Gateway: " + s.Name + " · " + authLabel(s.AuthMode)
+	line := "Gateway: " + s.Name + " · " + cmp.Or(s.Info.Health, string(v1.ServiceStatusUnknown))
+	if v := strings.TrimPrefix(s.Info.Version, "v"); v != "" {
+		line += " · v" + v
+	}
 	if untestedVersion(s.Info.Version, sdkVersion) {
 		line += " · ⚠ untested version"
 	}
@@ -166,7 +192,7 @@ func addStatus(m *application.Menu, s gateway.Status, now time.Time, dark bool, 
 		return
 	}
 
-	m.Add(menuGatewayLine(s)).SetEnabled(false)
+	m.Add(menuGatewayLine(s)).SetBitmap(healthShape(s.Info.Health, dark)).SetEnabled(false)
 	m.AddSeparator()
 	if len(s.Info.Sandboxes) == 0 {
 		m.Add("No sandboxes").SetEnabled(false)

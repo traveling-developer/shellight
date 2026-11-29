@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,6 +22,12 @@ func status(states ...gateway.State) gateway.Status {
 	return s
 }
 
+// withHealth returns s with the gateway health set.
+func withHealth(s gateway.Status, health string) gateway.Status {
+	s.Info.Health = health
+	return s
+}
+
 func TestDot(t *testing.T) {
 	tests := []struct {
 		name string
@@ -32,6 +40,13 @@ func TestDot(t *testing.T) {
 		{"one between phases", status(gateway.StateOK, gateway.StateBusy), busyDot},
 		{"error wins", status(gateway.StateBusy, gateway.StateError, gateway.StateOK), errorDot},
 		{"stopped and suspended are settled", status(gateway.StateOK, gateway.StateStopped, gateway.StateSuspended), okDot},
+		{"healthy gateway", withHealth(status(gateway.StateOK), "Healthy"), okDot},
+		{"degraded gateway", withHealth(status(gateway.StateOK), "Degraded"), busyDot},
+		{"unhealthy gateway", withHealth(status(gateway.StateOK), "Unhealthy"), errorDot},
+		{"unhealthy gateway without sandboxes", withHealth(status(), "Unhealthy"), errorDot},
+		{"unknown health does not change the dot", withHealth(status(gateway.StateOK), "Unknown"), okDot},
+		{"sandbox error wins over degraded gateway", withHealth(status(gateway.StateError), "Degraded"), errorDot},
+		{"busy sandbox on a healthy gateway", withHealth(status(gateway.StateBusy), "Healthy"), busyDot},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -44,7 +59,7 @@ func TestDot(t *testing.T) {
 
 func TestMenuShapes(t *testing.T) {
 	states := []gateway.State{gateway.StateOK, gateway.StateBusy, gateway.StateError,
-		gateway.StateStopped, gateway.StateSuspended}
+		gateway.StateStopped, gateway.StateSuspended, healthNone}
 	for _, dark := range []bool{false, true} {
 		for _, st := range states {
 			if len(menuShapes[dark][st]) == 0 {
@@ -72,7 +87,8 @@ func noOpen(string, string) {}
 
 func TestAddStatus(t *testing.T) {
 	s := gateway.Status{Name: "gw", AuthMode: "mtls", Info: gateway.Info{
-		Version: "0.1.8",
+		Version: sdkVersion,
+		Health:  "Healthy",
 		Drivers: []string{"podman"},
 		Sandboxes: []gateway.Sandbox{
 			{Name: "probe", Workspace: "default", Phase: "Error", State: gateway.StateError, PolicyVersion: 1,
@@ -89,7 +105,7 @@ func TestAddStatus(t *testing.T) {
 	m := application.NewMenu()
 	addStatus(m, s, time.Now(), false, noOpen)
 	want := []string{
-		"Gateway: gw · mTLS", "-",
+		"Gateway: gw · Healthy · v" + strings.TrimPrefix(sdkVersion, "v"), "-",
 		"Sandboxes", "probe — Error", "web — Ready", "api — Provisioning", "-",
 		"Port forwards", "localhost:8080 — web", "192.168.1.20:9000 — web", "localhost:3000 — api",
 		"localhost:4096 — elsewhere",
@@ -108,7 +124,7 @@ func TestAddStatusNoForwards(t *testing.T) {
 	}}
 	m := application.NewMenu()
 	addStatus(m, s, time.Now(), false, noOpen)
-	want := []string{"Gateway: gw · plaintext", "-", "Sandboxes", "web — Ready"}
+	want := []string{"Gateway: gw · Unknown", "-", "Sandboxes", "web — Ready"}
 	if got := labels(m); !reflect.DeepEqual(got, want) {
 		t.Errorf("menu = %q, want %q", got, want)
 	}
@@ -119,7 +135,7 @@ func TestAddStatusNoSandboxes(t *testing.T) {
 		OtherForwards: []gateway.Forward{{Sandbox: "elsewhere", Bind: "127.0.0.1", Port: 4096}}}
 	m := application.NewMenu()
 	addStatus(m, s, time.Now(), false, noOpen)
-	want := []string{"Gateway: gw · none", "-", "No sandboxes", "-",
+	want := []string{"Gateway: gw · Unknown", "-", "No sandboxes", "-",
 		"Port forwards", "localhost:4096 — elsewhere"}
 	if got := labels(m); !reflect.DeepEqual(got, want) {
 		t.Errorf("menu = %q, want %q", got, want)
@@ -149,7 +165,7 @@ func TestAddStatusForwardError(t *testing.T) {
 	}, ForwardErr: errors.New("openshell forward list: exit status 1")}
 	m := application.NewMenu()
 	addStatus(m, s, time.Now(), false, noOpen)
-	want := []string{"Gateway: gw · mTLS", "-", "Sandboxes", "web — Ready", "-",
+	want := []string{"Gateway: gw · Unknown", "-", "Sandboxes", "web — Ready", "-",
 		"Port forwards: unavailable"}
 	if got := labels(m); !reflect.DeepEqual(got, want) {
 		t.Errorf("menu = %q, want %q", got, want)
@@ -236,5 +252,49 @@ func TestHealthState(t *testing.T) {
 		if got := healthState(health); got != want {
 			t.Errorf("healthState(%q) = %q, want %q", health, got, want)
 		}
+	}
+}
+
+func TestMenuGatewayLine(t *testing.T) {
+	sdk := strings.TrimPrefix(sdkVersion, "v")
+	for _, tc := range []struct {
+		name, health, version, want string
+	}{
+		{"healthy", "Healthy", sdk, "Gateway: gw · Healthy · v" + sdk},
+		{"degraded", "Degraded", sdk, "Gateway: gw · Degraded · v" + sdk},
+		{"unhealthy", "Unhealthy", sdk, "Gateway: gw · Unhealthy · v" + sdk},
+		{"no health", "", sdk, "Gateway: gw · Unknown · v" + sdk},
+		{"version with v", "Healthy", "v" + sdk, "Gateway: gw · Healthy · v" + sdk},
+		{"no version", "Healthy", "", "Gateway: gw · Healthy"},
+		{"untested version", "Healthy", "99.0.0", "Gateway: gw · Healthy · v99.0.0 · ⚠ untested version"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// The auth mode is not part of the line.
+			s := gateway.Status{Name: "gw", AuthMode: "mtls",
+				Info: gateway.Info{Health: tc.health, Version: tc.version}}
+			if got := menuGatewayLine(s); got != tc.want {
+				t.Errorf("menuGatewayLine = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestHealthShape(t *testing.T) {
+	for health, state := range map[string]gateway.State{
+		"Healthy":   gateway.StateOK,
+		"Degraded":  gateway.StateBusy,
+		"Unhealthy": gateway.StateError,
+		"Unknown":   healthNone,
+		"":          healthNone,
+	} {
+		for _, dark := range []bool{false, true} {
+			if got := healthShape(health, dark); len(got) == 0 || !bytes.Equal(got, menuShapes[dark][state]) {
+				t.Errorf("healthShape(%q, %v) is not the shape of state %q", health, dark, state)
+			}
+		}
+	}
+	// Unknown is a grey ring, not the amber one of Degraded.
+	if bytes.Equal(healthShape("Unknown", true), healthShape("Degraded", true)) {
+		t.Error("Unknown and Degraded share a shape")
 	}
 }

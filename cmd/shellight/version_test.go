@@ -80,7 +80,7 @@ func TestSDKVersionKnown(t *testing.T) {
 
 func TestUntestedGatewayShown(t *testing.T) {
 	s := gateway.Status{Name: "local", AuthMode: "mtls", Info: gateway.Info{Version: "99.0.0"}}
-	if got, want := menuGatewayLine(s), "Gateway: local · mTLS · ⚠ untested version"; got != want {
+	if got, want := menuGatewayLine(s), "Gateway: local · Unknown · v99.0.0 · ⚠ untested version"; got != want {
 		t.Errorf("menu line = %q, want %q", got, want)
 	}
 	if got := dashboardStatus(&s, time.Now()).VersionHint; !strings.Contains(got, "Untested gateway version 99.0.0") {
