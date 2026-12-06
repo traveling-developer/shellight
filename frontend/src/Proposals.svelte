@@ -389,6 +389,9 @@
             <dt>{i === 0 ? "Endpoint" : ""}</dt>
             <dd>
               <span class="mono">{ep.hostPort} · {ep.layer}</span>
+              {#if ep.transportOnly}
+                <span class="l7-rule">no HTTP method/path filter</span>
+              {/if}
               {#if ep.path}
                 <span class="l7-rule">path scope <span class="mono">{ep.path}</span></span>
               {/if}

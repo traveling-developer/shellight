@@ -23,8 +23,9 @@ proposals and react to them, without replacing the `openshell` CLI.
 
 ## Requirements
 
-An installed and configured `openshell` CLI. shellight always follows the
-CLI's active gateway (auth mode mtls, plaintext or none).
+An installed and configured `openshell` CLI, version 0.1.11 or newer
+("Open shell" needs its SSH host key verification). shellight always
+follows the CLI's active gateway (auth mode mtls, plaintext or none).
 
 ## Build
 

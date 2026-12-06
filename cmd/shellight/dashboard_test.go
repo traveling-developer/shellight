@@ -33,7 +33,7 @@ func TestDashboardStatus(t *testing.T) {
 							Confidence: 65, Rationale: "pip reads the package index.",
 							ReviewLabel: "application blocked", ReviewDetail: "Candidate cannot be applied: policy version changed",
 							SecurityNotes: "Destination is a package registry.", ApplicationError: "policy version changed"},
-						{ID: "c1", Endpoints: []gateway.ProposalEndpoint{{HostPort: "ports.ubuntu.com:80", Layer: "L4"}},
+						{ID: "c1", Endpoints: []gateway.ProposalEndpoint{{HostPort: "ports.ubuntu.com:80", Layer: "L4", TransportOnly: true}},
 							Binary: "/usr/lib/apt/methods/http", ReviewToken: "9369a70aac1c"},
 					},
 					Decided: []gateway.DecidedProposal{
@@ -123,7 +123,7 @@ func TestDashboardStatus(t *testing.T) {
 								Confidence: 65, Rationale: "pip reads the package index.",
 								ReviewLabel: "application blocked", ReviewDetail: "Candidate cannot be applied: policy version changed",
 								SecurityNotes: "Destination is a package registry.", ApplicationError: "policy version changed"},
-							{ID: "c1", Endpoints: []DashboardEndpoint{{HostPort: "ports.ubuntu.com:80", Layer: "L4"}}, Binary: "/usr/lib/apt/methods/http",
+							{ID: "c1", Endpoints: []DashboardEndpoint{{HostPort: "ports.ubuntu.com:80", Layer: "L4", TransportOnly: true}}, Binary: "/usr/lib/apt/methods/http",
 								ReviewToken: "9369a70aac1c"},
 						},
 						Decided: []DashboardDecided{

@@ -60,9 +60,13 @@ type PolicyProposal struct {
 type ProposalEndpoint struct {
 	HostPort string // host:port; the host alone if the rule names no port
 	// Layer is "L4", or "L7" with the protocol, e.g. "L7 REST"; an access
-	// preset follows as in "L7 REST · read-only".
+	// preset of an L7 endpoint follows as in "L7 REST · read-only".
 	Layer string
-	Path  string // the path the L7 rules are limited to, else empty
+	// TransportOnly says that the endpoint allows all traffic on its port:
+	// it has no protocol or "tcp", so a path scope, L7 rules and an access
+	// preset do not apply. Path, Allow and Deny are then empty.
+	TransportOnly bool
+	Path          string // the path the L7 rules are limited to, else empty
 	// Allow and Deny are the endpoint's L7 rules, e.g. "GET /repos/**".
 	Allow []string
 	Deny  []string
@@ -245,16 +249,13 @@ func proposals(chunks []v1.PolicyChunk) []PolicyProposal {
 }
 
 // endpoints describes ep once per port: Port first, as openshell term
-// shows it, then the other Ports.
+// shows it, then the other Ports. Like openshell term it leaves out what
+// does not apply to a transport-only endpoint.
 func endpoints(ep v1.PolicyNetworkEndpoint) []ProposalEndpoint {
-	e := ProposalEndpoint{HostPort: ep.Host, Layer: layer(ep), Path: ep.Path}
-	for _, r := range ep.Rules {
-		if a := r.Allow; a != nil {
-			e.Allow = append(e.Allow, l7Rule(a.Method, a.Path, a.Command, a.OperationType, a.OperationName, a.Fields, a.Query, a.Params))
-		}
-	}
-	for _, d := range ep.DenyRules {
-		e.Deny = append(e.Deny, l7Rule(d.Method, d.Path, d.Command, d.OperationType, d.OperationName, d.Fields, d.Query, d.Params))
+	e := ProposalEndpoint{HostPort: ep.Host, Layer: layer(ep), TransportOnly: transportOnly(ep)}
+	if !e.TransportOnly {
+		e.Path = ep.Path
+		e.Allow, e.Deny = l7Rules(ep)
 	}
 	var ports []uint32
 	if ep.Port > 0 {
@@ -276,6 +277,25 @@ func endpoints(ep v1.PolicyNetworkEndpoint) []ProposalEndpoint {
 	return eps
 }
 
+// l7Rules words the L7 allow and deny rules of ep.
+func l7Rules(ep v1.PolicyNetworkEndpoint) (allow, deny []string) {
+	for _, r := range ep.Rules {
+		if a := r.Allow; a != nil {
+			allow = append(allow, l7Rule(a.Method, a.Path, a.Command, a.OperationType, a.OperationName, a.Fields, a.Query, a.Params))
+		}
+	}
+	for _, d := range ep.DenyRules {
+		deny = append(deny, l7Rule(d.Method, d.Path, d.Command, d.OperationType, d.OperationName, d.Fields, d.Query, d.Params))
+	}
+	return allow, deny
+}
+
+// transportOnly reports whether ep allows all traffic on its port, as
+// openshell term's is_transport_endpoint: no protocol, or "tcp".
+func transportOnly(ep v1.PolicyNetworkEndpoint) bool {
+	return ep.Protocol == "" || strings.EqualFold(ep.Protocol, "tcp")
+}
+
 // l7Protocols are the names shown for the L7 protocols of the gateway.
 var l7Protocols = map[string]string{
 	"rest":      "REST",
@@ -286,13 +306,14 @@ var l7Protocols = map[string]string{
 	"mcp":       "MCP",
 }
 
-// layer says on which layer the rule for ep works: "L4" without a protocol
-// (or "tcp"), else "L7" with the protocol; an access preset follows.
+// layer says on which layer the rule for ep works: "L4" for a
+// transport-only endpoint, else "L7" with the protocol and its access
+// preset, if any.
 func layer(ep v1.PolicyNetworkEndpoint) string {
-	l := "L4"
-	if p := strings.ToLower(ep.Protocol); p != "" && p != "tcp" {
-		l = "L7 " + cmp.Or(l7Protocols[p], ep.Protocol)
+	if transportOnly(ep) {
+		return "L4"
 	}
+	l := "L7 " + cmp.Or(l7Protocols[strings.ToLower(ep.Protocol)], ep.Protocol)
 	switch ep.Access {
 	case v1.NetworkAccessPresetReadOnly:
 		l += " · read-only"

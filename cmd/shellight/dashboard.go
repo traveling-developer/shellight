@@ -174,11 +174,14 @@ type DashboardDecided struct {
 
 // DashboardEndpoint is one endpoint of a proposed rule.
 type DashboardEndpoint struct {
-	HostPort string   `json:"hostPort"` // the host alone if the rule names no port
-	Layer    string   `json:"layer"`    // e.g. "L4", "L7 REST · read-only"
-	Path     string   `json:"path"`     // the path the L7 rules are limited to, else empty
-	Allow    []string `json:"allow"`    // L7 allow rules, e.g. "GET /repos/**"
-	Deny     []string `json:"deny"`     // L7 deny rules
+	HostPort string `json:"hostPort"` // the host alone if the rule names no port
+	Layer    string `json:"layer"`    // e.g. "L4", "L7 REST · read-only"
+	// TransportOnly: the endpoint allows all traffic on its port and has
+	// no path scope and no L7 rules.
+	TransportOnly bool     `json:"transportOnly"`
+	Path          string   `json:"path"`  // the path the L7 rules are limited to, else empty
+	Allow         []string `json:"allow"` // L7 allow rules, e.g. "GET /repos/**"
+	Deny          []string `json:"deny"`  // L7 deny rules
 }
 
 // DashboardForward is a running port forward to a sandbox. The CLI

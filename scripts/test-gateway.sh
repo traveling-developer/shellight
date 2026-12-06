@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Local OpenShell test gateway for development, running on the nested rootless
 # Podman inside the devcontainer. Follows the Podman section of
-# https://docs.nvidia.com/openshell/v0.1.10/how-it-works/gateways/container-deployment.md
+# https://docs.nvidia.com/openshell/v0.1.11/how-it-works/gateways/container-deployment.md
 #
 # State, mTLS bundle and CLI config live in .dev/test-gateway (git ignored).
 # A second gateway without TLS (auth mode plaintext) runs next to it, with its
@@ -26,8 +26,8 @@ EOF
   exit 1
 }
 
-# quay.io/ai-openshell/gateway:0.1.10, multi-arch index digest (checked 2026-11-27)
-GATEWAY_IMAGE="quay.io/ai-openshell/gateway:0.1.10@sha256:9ee945079d1f9b784d59232ba38e133b9b2797b821dc5cadb4abfccb51902f1d"
+# quay.io/ai-openshell/gateway:0.1.11, multi-arch index digest (checked 2026-12-06)
+GATEWAY_IMAGE="quay.io/ai-openshell/gateway:0.1.11@sha256:bd9d96fe8c9dd178028e74a99f9212fc00098123bae238a25d340ad9426b646e"
 CONTAINER_NAME="shellight-test-gateway"
 GATEWAY_NAME="shellight-test"
 # Same port inside and outside: sandbox supervisors call back to 127.0.0.1:<port>.
@@ -101,6 +101,20 @@ require_image() {
     die "$1 runs $img, not $GATEWAY_IMAGE; run '$0 down' first"
 }
 
+# run_mount <data dir> prints the podman option that puts the gateway's run
+# directory on a tmpfs. From 0.1.11 the gateway launches the Podman driver
+# as a subprocess and talks to it over a Unix socket in that directory; the
+# chmod of the socket fails on the workspace mount of the devcontainer. The
+# rest of the state directory stays in the data dir: Podman mounts files
+# from it into the sandboxes. notmpcopyup: Podman would copy what the
+# directory holds into the tmpfs, owned by root, and the gateway refuses a
+# socket directory of another user.
+run_mount() {
+  local dir="$1/.local/state/openshell/run"
+  mkdir -p "$dir"
+  printf 'type=tmpfs,destination=%s,tmpfs-mode=0700,U=true,notmpcopyup' "$dir"
+}
+
 start_gateway() {
   if podman container exists "$CONTAINER_NAME"; then
     require_image "$CONTAINER_NAME"
@@ -114,6 +128,7 @@ start_gateway() {
     -p "127.0.0.1:$PORT:$PORT" \
     -v "$DATA_DIR:$DATA_DIR" \
     -v "$PODMAN_SOCK:/var/run/podman.sock" \
+    --mount "$(run_mount "$DATA_DIR")" \
     -e HOME="$DATA_DIR" \
     -e XDG_DATA_HOME="$DATA_DIR" \
     -e OPENSHELL_LOCAL_TLS_DIR="$TLS_DIR" \
@@ -148,6 +163,7 @@ TOML
     -p "127.0.0.1:$PLAIN_PORT:$PLAIN_PORT" \
     -v "$PLAIN_DATA_DIR:$PLAIN_DATA_DIR" \
     -v "$PODMAN_SOCK:/var/run/podman.sock" \
+    --mount "$(run_mount "$PLAIN_DATA_DIR")" \
     -e HOME="$PLAIN_DATA_DIR" \
     -e XDG_DATA_HOME="$PLAIN_DATA_DIR" \
     -e OPENSHELL_COMPUTE_DRIVER=podman \

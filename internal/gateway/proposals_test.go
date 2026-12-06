@@ -84,7 +84,7 @@ func chunk(id, status, host string, port uint32, binary string) v1.PolicyChunk {
 func l4(hostPorts ...string) []ProposalEndpoint {
 	var eps []ProposalEndpoint
 	for _, hp := range hostPorts {
-		eps = append(eps, ProposalEndpoint{HostPort: hp, Layer: "L4"})
+		eps = append(eps, ProposalEndpoint{HostPort: hp, Layer: "L4", TransportOnly: true})
 	}
 	return eps
 }
@@ -110,6 +110,16 @@ func TestProposalFields(t *testing.T) {
 	}
 }
 
+// l7Fields is an endpoint a.example:80 with protocol and every field that
+// only an L7 endpoint uses.
+func l7Fields(protocol string) v1.PolicyNetworkEndpoint {
+	return v1.PolicyNetworkEndpoint{Host: "a.example", Port: 80, Protocol: protocol, Path: "/orders/**",
+		Access:    v1.NetworkAccessPresetReadOnly,
+		Rules:     []v1.L7Rule{{Allow: &types.L7Allow{Method: "GET", Path: "/orders"}}},
+		DenyRules: []types.L7DenyRule{{Method: "DELETE", Path: "/orders"}},
+	}
+}
+
 func TestEndpoints(t *testing.T) {
 	glob := map[string]types.L7QueryMatcher{"ref": {Glob: "main"}, "page": {}}
 	tests := []struct {
@@ -120,6 +130,13 @@ func TestEndpoints(t *testing.T) {
 		{"port and ports", v1.PolicyNetworkEndpoint{Host: "a.example", Port: 443, Ports: []uint32{80, 443}},
 			l4("a.example:443", "a.example:80")},
 		{"no port", v1.PolicyNetworkEndpoint{Host: "a.example", Protocol: "tcp"}, l4("a.example")},
+		// A transport-only endpoint allows all traffic on its port: its path
+		// scope, L7 rules and access preset do not apply, as in openshell term.
+		{"no protocol with L7 fields", l7Fields(""), l4("a.example:80")},
+		{"tcp with L7 fields", l7Fields("tcp"), l4("a.example:80")},
+		{"TCP with L7 fields", l7Fields("TCP"), l4("a.example:80")},
+		{"rest with L7 fields", l7Fields("rest"), []ProposalEndpoint{{HostPort: "a.example:80",
+			Layer: "L7 REST · read-only", Path: "/orders/**", Allow: []string{"GET /orders"}, Deny: []string{"DELETE /orders"}}}},
 		{"rest with preset", v1.PolicyNetworkEndpoint{Host: "registry.npmjs.org", Port: 443, Protocol: "REST",
 			Access: v1.NetworkAccessPresetReadOnly},
 			[]ProposalEndpoint{{HostPort: "registry.npmjs.org:443", Layer: "L7 REST · read-only"}}},

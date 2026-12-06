@@ -10,7 +10,7 @@ import (
 
 // proposal is a policy proposal for ports.ubuntu.com:80.
 func proposal(id, supersedes string) gateway.PolicyProposal {
-	return gateway.PolicyProposal{ID: id, Endpoints: []gateway.ProposalEndpoint{{HostPort: "ports.ubuntu.com:80", Layer: "L4"}}, Supersedes: supersedes}
+	return gateway.PolicyProposal{ID: id, Endpoints: []gateway.ProposalEndpoint{{HostPort: "ports.ubuntu.com:80", Layer: "L4", TransportOnly: true}}, Supersedes: supersedes}
 }
 
 // withProposals is a status of gateway gw whose sandbox team/fwtest has ps.

@@ -32,8 +32,8 @@ and docs (e.g. "policy proposal", not "denial", for a pending draft chunk).
   test gateway in the devcontainer, never against a real gateway.
 - Never open the real CLI config (`~/.config/openshell`); development uses the
   test config under `.dev/test-gateway/`.
-- Never log process command lines: the ssh argv of port forwards carries a
-  session token.
+- Never log process command lines: the ssh argv of port forwards started
+  against an older gateway (no tokenless SSH) carries a session token.
 
 ## Build and test
 
@@ -52,7 +52,9 @@ built app.
 - `SHELLIGHT_LIVE=1 go test ./internal/gateway -run Live -v`: live tests
   against both test gateways; they need a pending proposal (`propose`) and
   never approve or reject one for real; the stop/start test is skipped
-  without `lifetest` (`lifecycle`)
+  without `lifetest` (`lifecycle`), the shell test without a Ready sandbox
+  (`propose`); it pins the host key under
+  `.dev/test-gateway/cli-config/openshell/known_hosts/`
 - OpenShell upgrade: the SDK in `go.mod`, `OPENSHELL_VERSION` and its
   checksums in `.devcontainer/Dockerfile` and `GATEWAY_IMAGE` (with digest) in
   `scripts/test-gateway.sh` move together; then `down`, `up`, `propose`. `up`

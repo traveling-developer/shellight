@@ -3,7 +3,7 @@ module github.com/traveling-developer/shellight
 go 1.27.3
 
 require (
-	github.com/ai-openshell/sdk-go v0.1.10
+	github.com/ai-openshell/sdk-go v0.1.11
 	github.com/wailsapp/wails/v3 v3.0.0
 )
 
