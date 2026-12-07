@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"regexp"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -92,29 +93,68 @@ func (n notice) title() string {
 // reviewHint is the body of a notification that names no endpoint.
 const reviewHint = "Click to review in shellight"
 
-// body is the notification text: the endpoint (host:port) of a single
-// proposal, else a hint to click.
+// body is the notification text: the destination (host:port) of a single
+// proposal, else the hosts of the destinations, each once, in the order of
+// the poll round: "a", "a and b" or "a, b and 2 more". It is a hint to
+// click if no proposal has an endpoint.
 func (n notice) body() string {
 	if len(n.Proposals) == 1 {
 		if eps := n.Proposals[0].Endpoints; len(eps) > 0 {
 			return eps[0].HostPort
 		}
 	}
-	return reviewHint
+	var hosts []string
+	seen := make(map[string]bool)
+	for _, p := range n.Proposals {
+		if len(p.Endpoints) == 0 {
+			continue
+		}
+		// The first endpoint is the destination, as in the Proposals tab.
+		h := host(p.Endpoints[0].HostPort)
+		if !seen[h] {
+			seen[h] = true
+			hosts = append(hosts, h)
+		}
+	}
+	switch len(hosts) {
+	case 0:
+		return reviewHint
+	case 1:
+		return hosts[0]
+	case 2:
+		return hosts[0] + " and " + hosts[1]
+	default:
+		return fmt.Sprintf("%s, %s and %d more", hosts[0], hosts[1], len(hosts)-2)
+	}
 }
 
-// data is what a notification carries for the click: the sandbox.
+// portSuffix matches the port of a host:port, also of a bracketed IPv6
+// address; a bare IPv6 address has no port to strip.
+var portSuffix = regexp.MustCompile(`(\]|^[^:]*):\d+$`)
+
+// host is hostPort without its port, as host() in the frontend.
+func host(hostPort string) string {
+	return portSuffix.ReplaceAllString(hostPort, "$1")
+}
+
+// data is what a notification carries for the click: the sandbox and the
+// tab to open it on.
 func (n notice) data() map[string]any {
-	return map[string]any{"workspace": n.Workspace, "name": n.Sandbox}
+	return map[string]any{"workspace": n.Workspace, "name": n.Sandbox, "tab": tabProposals}
 }
 
-// clickTarget returns the sandbox a click on a notification is for, from
-// what data put into it; ok is false if it names none, as with
-// notifications from builds before data existed.
-func clickTarget(userInfo map[string]any) (key SandboxKey, ok bool) {
+// clickTarget returns the sandbox and tab a click on a notification is
+// for, from what data put into it; ok is false if it names no sandbox, as
+// with notifications from builds before data existed. Without a tab, as
+// from builds before the tab existed, it is Overview.
+func clickTarget(userInfo map[string]any) (sel Selection, ok bool) {
 	name, ok := userInfo["name"].(string)
 	ws, _ := userInfo["workspace"].(string)
-	return SandboxKey{Workspace: ws, Name: name}, ok
+	tab, _ := userInfo["tab"].(string)
+	if tab == "" {
+		tab = tabOverview
+	}
+	return Selection{Workspace: ws, Name: name, Tab: tab}, ok
 }
 
 // notifier sends notices as macOS notifications. It starts the Wails
@@ -129,9 +169,9 @@ type notifier struct {
 // start starts the notification service; call it before app.Run, as macOS
 // hands a click that launches the app only to a handler set before the
 // launch finishes. From then on a click on a notification, also on one from
-// an earlier run in Notification Center, calls open with its sandbox, or
-// with ok false if it names none. Starting asks for no permission.
-func (n *notifier) start(open func(key SandboxKey, ok bool)) {
+// an earlier run in Notification Center, calls open with its sandbox and
+// tab, or with ok false if it names no sandbox. Starting asks for no permission.
+func (n *notifier) start(open func(sel Selection, ok bool)) {
 	svc := notifications.New()
 	if err := svc.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
 		log.Printf("notifications: %v", err)
@@ -142,11 +182,11 @@ func (n *notifier) start(open func(key SandboxKey, ok bool)) {
 		case r.Error != nil:
 			log.Printf("notifications: %v", r.Error)
 		case r.Response.ActionIdentifier == notifications.DefaultActionIdentifier:
-			key, ok := clickTarget(r.Response.UserInfo)
+			sel, ok := clickTarget(r.Response.UserInfo)
 			if !ok {
 				log.Print("notifications: clicked notification names no sandbox")
 			}
-			open(key, ok)
+			open(sel, ok)
 		}
 	})
 	n.mu.Lock()

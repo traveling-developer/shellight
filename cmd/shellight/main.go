@@ -62,7 +62,9 @@ func main() {
 		if s == nil {
 			menu.Add(connecting).SetEnabled(false)
 		} else {
-			addStatus(menu, *s, time.Now(), app.Env.IsDarkMode(), dash.openAt)
+			addStatus(menu, *s, time.Now(), app.Env.IsDarkMode(), func(workspace, name string) {
+				dash.openAt(Selection{Workspace: workspace, Name: name, Tab: tabOverview})
+			})
 			dotColour = dot(*s)
 		}
 		menu.AddSeparator()
@@ -101,9 +103,9 @@ func main() {
 		application.InvokeSync(func() { render(last) })
 	})
 
-	notes.start(func(key SandboxKey, ok bool) {
+	notes.start(func(sel Selection, ok bool) {
 		if ok {
-			dash.openAt(key.Workspace, key.Name)
+			dash.openAt(sel)
 		} else {
 			dash.open()
 		}

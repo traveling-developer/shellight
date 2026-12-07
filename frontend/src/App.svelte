@@ -8,13 +8,16 @@
     Dashboard,
     type DashboardSandbox,
     type DashboardStatus,
-    type SandboxKey,
+    type Selection,
   } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
   import { forwardKey } from "./Overview.svelte";
   import { pendingProposals } from "./Proposals.svelte";
-  import SandboxDetails, { type Tab } from "./SandboxDetails.svelte";
+  import SandboxDetails, { isTab, type Tab } from "./SandboxDetails.svelte";
   import StatusShape from "./StatusShape.svelte";
   import WorkspaceDetails from "./WorkspaceDetails.svelte";
+
+  // A sandbox: its workspace and name.
+  type SandboxKey = Pick<Selection, "workspace" | "name">;
 
   // null until the first answer from Go.
   let status = $state<DashboardStatus | null>(null);
@@ -22,10 +25,10 @@
   // The workspace whose view shows instead of a sandbox, or null.
   let selectedWorkspace = $state<string | null>(null);
   // The tab of the selected sandbox. It is not remembered: every selection
-  // opens Overview.
+  // opens Overview, unless it names a tab (a clicked notification).
   let tab = $state<Tab>("overview");
   // The first sandbox is selected once, when the first sandboxes arrive,
-  // unless the menu asked for a sandbox.
+  // unless the menu or a notification asked for a sandbox.
   let autoSelected = false;
 
   const sandboxes = $derived((status?.workspaces ?? []).flatMap((ws) => ws.sandboxes ?? []));
@@ -88,20 +91,22 @@
     if (!pushed) apply(s);
   });
 
-  // A sandbox clicked in the menu: the same order as for the status.
-  function selectKey(key: SandboxKey) {
+  // A sandbox clicked in the menu or a notification, on the tab it names;
+  // Overview for a tab this build does not know. The same order as for the
+  // status.
+  function selectKey(sel: Selection) {
     autoSelected = true;
-    tab = "overview";
+    tab = isTab(sel.tab) ? sel.tab : "overview";
     selectedWorkspace = null;
-    selected = { workspace: key.workspace, name: key.name };
+    selected = { workspace: sel.workspace, name: sel.name };
   }
   let selectPushed = false;
   Events.On(selectEvent, (ev) => {
     selectPushed = true;
     selectKey(ev.data);
   });
-  Dashboard.Selection().then((key) => {
-    if (key && !selectPushed) selectKey(key);
+  Dashboard.Selection().then((sel) => {
+    if (sel && !selectPushed) selectKey(sel);
   });
 </script>
 

@@ -158,6 +158,11 @@ func TestProposalTracker(t *testing.T) {
 	}
 }
 
+// to is a policy proposal whose destination is hostPort.
+func to(hostPort string) gateway.PolicyProposal {
+	return gateway.PolicyProposal{Endpoints: []gateway.ProposalEndpoint{{HostPort: hostPort}}}
+}
+
 func TestNoticeText(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -169,8 +174,25 @@ func TestNoticeText(t *testing.T) {
 			"fwtest: new policy proposal", "ports.ubuntu.com:80"},
 		{"one without endpoint", []gateway.PolicyProposal{{ID: "c1"}},
 			"fwtest: new policy proposal", "Click to review in shellight"},
-		{"several", []gateway.PolicyProposal{proposal("c1", ""), proposal("c2", ""), proposal("c3", "")},
-			"fwtest: 3 new policy proposals", "Click to review in shellight"},
+		{"two", []gateway.PolicyProposal{to("api.github.com:443"), to("docs.expo.dev:443")},
+			"fwtest: 2 new policy proposals", "api.github.com and docs.expo.dev"},
+		{"three", []gateway.PolicyProposal{to("api.github.com:443"), to("docs.expo.dev:443"), to("registry.npmjs.org:443")},
+			"fwtest: 3 new policy proposals", "api.github.com, docs.expo.dev and 1 more"},
+		{"five", []gateway.PolicyProposal{to("e:1"), to("d:1"), to("c:1"), to("b:1"), to("a:1")},
+			"fwtest: 5 new policy proposals", "e, d and 3 more"},
+		{"same host on two ports", []gateway.PolicyProposal{to("x.example:80"), to("x.example:443")},
+			"fwtest: 2 new policy proposals", "x.example"},
+		{"same host among others", []gateway.PolicyProposal{to("a:80"), to("b:443"), to("a:443")},
+			"fwtest: 3 new policy proposals", "a and b"},
+		{"only the first endpoint is the destination", []gateway.PolicyProposal{
+			{Endpoints: []gateway.ProposalEndpoint{{HostPort: "a:80"}, {HostPort: "z:80"}}}, to("b:443")},
+			"fwtest: 2 new policy proposals", "a and b"},
+		{"proposals without endpoint are left out", []gateway.PolicyProposal{{ID: "c1"}, to("a:443"), {ID: "c3"}},
+			"fwtest: 3 new policy proposals", "a"},
+		{"several without endpoint", []gateway.PolicyProposal{{ID: "c1"}, {ID: "c2"}},
+			"fwtest: 2 new policy proposals", "Click to review in shellight"},
+		{"host without port and IPv6", []gateway.PolicyProposal{to("plain.example"), to("[2001:db8::1]:443")},
+			"fwtest: 2 new policy proposals", "plain.example and [2001:db8::1]"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -186,7 +208,7 @@ func TestNoticeText(t *testing.T) {
 }
 
 // TestClickTarget follows a notice from the tracker through the data of its
-// notification back to the sandbox to select.
+// notification back to the sandbox and tab to select.
 func TestClickTarget(t *testing.T) {
 	var tr proposalTracker
 	tr.update(withProposals("gw"))
@@ -194,9 +216,14 @@ func TestClickTarget(t *testing.T) {
 	if len(ns) != 1 {
 		t.Fatalf("notices = %+v, want one", ns)
 	}
-	want := SandboxKey{Workspace: "team", Name: "fwtest"}
+	want := Selection{Workspace: "team", Name: "fwtest", Tab: tabProposals}
 	if got, ok := clickTarget(ns[0].data()); !ok || got != want {
 		t.Errorf("clickTarget = %v, %v; want %v, true", got, ok, want)
+	}
+	// Notifications from builds before the tab open Overview.
+	want.Tab = tabOverview
+	if got, ok := clickTarget(map[string]any{"workspace": "team", "name": "fwtest"}); !ok || got != want {
+		t.Errorf("clickTarget without tab = %v, %v; want %v, true", got, ok, want)
 	}
 	// Notifications from builds before data carry no user info.
 	if got, ok := clickTarget(nil); ok {

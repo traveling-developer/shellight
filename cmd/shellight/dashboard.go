@@ -24,19 +24,33 @@ import (
 // round that changed something.
 const statusEvent = "dashboard:status"
 
-// selectEvent carries a SandboxKey to an open dashboard to select that
-// sandbox.
+// selectEvent carries a Selection to an open dashboard to select that
+// sandbox on its tab.
 const selectEvent = "dashboard:select"
 
 func init() {
 	application.RegisterEvent[DashboardStatus](statusEvent)
-	application.RegisterEvent[SandboxKey](selectEvent)
+	application.RegisterEvent[Selection](selectEvent)
 }
 
 // SandboxKey identifies a sandbox.
 type SandboxKey struct {
 	Workspace string `json:"workspace"`
 	Name      string `json:"name"`
+}
+
+// The tabs a Selection opens a sandbox on.
+const (
+	tabOverview  = "overview"
+	tabProposals = "proposals"
+)
+
+// Selection is a sandbox to select in the dashboard and the tab to open it
+// on. The dashboard opens Overview for a tab it does not know.
+type Selection struct {
+	Workspace string `json:"workspace"`
+	Name      string `json:"name"`
+	Tab       string `json:"tab"`
 }
 
 // DashboardStatus is what the dashboard shows of a poll round.
@@ -367,9 +381,9 @@ type Dashboard struct {
 	mu     sync.Mutex
 	status DashboardStatus
 	window *application.WebviewWindow // nil while closed
-	// selection is the sandbox to select once a new dashboard has loaded;
-	// nil to select the first sandbox.
-	selection *SandboxKey
+	// selection is the sandbox and tab to select once a new dashboard has
+	// loaded; nil to select the first sandbox.
+	selection *Selection
 
 	// kick asks gateway.Poll for a round at once after an action.
 	kick chan struct{}
@@ -550,22 +564,22 @@ func errorCause(err error) string {
 	}
 }
 
-// Selection returns the sandbox to select when the dashboard loads, or nil
-// for the first sandbox; the frontend calls it once it follows selectEvent.
-func (d *Dashboard) Selection() *SandboxKey {
+// Selection returns the sandbox and tab to select when the dashboard loads,
+// or nil for the first sandbox; the frontend calls it once it follows
+// selectEvent.
+func (d *Dashboard) Selection() *Selection {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.selection
 }
 
-// openAt opens the dashboard with the sandbox workspace/name selected.
-func (d *Dashboard) openAt(workspace, name string) {
-	key := SandboxKey{Workspace: workspace, Name: name}
+// openAt opens the dashboard with the sandbox of sel selected on its tab.
+func (d *Dashboard) openAt(sel Selection) {
 	d.mu.Lock()
-	d.selection = &key
+	d.selection = &sel
 	d.mu.Unlock()
 	// An open dashboard follows the event; a new one asks for Selection.
-	d.app.Event.Emit(selectEvent, key)
+	d.app.Event.Emit(selectEvent, sel)
 	d.show()
 }
 

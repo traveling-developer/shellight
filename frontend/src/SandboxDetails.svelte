@@ -1,6 +1,12 @@
 <script lang="ts" module>
   // The tabs of a sandbox.
-  export type Tab = "overview" | "proposals" | "logs" | "policy";
+  const tabs = ["overview", "proposals", "logs", "policy"] as const;
+  export type Tab = (typeof tabs)[number];
+
+  // isTab says whether s names a tab of this build.
+  export function isTab(s: string): s is Tab {
+    return (tabs as readonly string[]).includes(s);
+  }
 
   // Per sandbox (workspace/name), here and not in an instance, so it
   // outlasts the details while another view shows: busy while "Open shell"
