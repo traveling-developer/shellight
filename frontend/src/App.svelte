@@ -208,6 +208,11 @@
         round={status?.round ?? 0}
         onWorkspace={() => selectWorkspace(selectedSandbox.workspace)}
       />
+    {:else if status && selected}
+      <!-- The selection is kept while its sandbox is gone, e.g. after a
+           click on the notification of a deleted sandbox, so the view is
+           back when the sandbox is. -->
+      <p class="placeholder">Sandbox {selected.name} no longer exists</p>
     {:else if status}
       <!-- Like the empty detail pane of Mail or Notes, also when the
            sidebar is empty. -->

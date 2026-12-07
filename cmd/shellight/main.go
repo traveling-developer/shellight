@@ -87,11 +87,19 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	app.OnShutdown(cancel)
 	// Menu updates only take effect once the app runs.
-	var tracker proposalTracker
+	var proposals proposalTracker
+	var sandboxes sandboxTracker
 	var notes notifier
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		go gateway.Poll(ctx, dash.kick, &dash.rounds, func(s gateway.Status) {
-			if ns := tracker.update(s); len(ns) > 0 {
+			var ns []notification
+			for _, e := range sandboxes.update(s) {
+				ns = append(ns, e.notification())
+			}
+			for _, n := range proposals.update(s) {
+				ns = append(ns, n.notification())
+			}
+			if len(ns) > 0 {
 				go notes.send(ns)
 			}
 			dash.update(dashboardStatus(&s, time.Now()))
