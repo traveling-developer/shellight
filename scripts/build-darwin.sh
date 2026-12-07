@@ -32,11 +32,16 @@ MACOSX_DEPLOYMENT_TARGET="$MACOS_MIN_VERSION" \
   go build -tags production -trimpath -buildvcs=false -ldflags="-s -w -X main.buildID=$build_id" \
     -o "$bin" ./cmd/shellight
 
+echo "==> app icon"
+go run ./cmd/appicon "$out/appicon.png"
+wails3 generate icons -input "$out/appicon.png" -macfilename "$out/icon.icns" -windowsfilename "" >/dev/null
+
 echo "==> bundle $app"
 rm -rf -- "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/shellight"
 cp build/darwin/Info.plist "$app/Contents/Info.plist"
+cp "$out/icon.icns" "$app/Contents/Resources/icon.icns"
 printf 'APPL????' > "$app/Contents/PkgInfo"
 
 echo "==> done: $app"

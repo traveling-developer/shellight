@@ -41,15 +41,10 @@ func Badged(glyph, dot RGB) []byte {
 				for sx := 0; sx < n; sx++ {
 					x := float64(px) + (float64(sx)+0.5)/n
 					y := float64(py) + (float64(sy)+0.5)/n
-					dd := math.Hypot(x-dotX, y-dotY)
-					if dd <= dotR {
+					switch badgeAt(x, y) {
+					case inDot:
 						d++
-						continue
-					}
-					if dd <= dotR+dotGap {
-						continue
-					}
-					if inGlyph(x, y) {
+					case inFrame:
 						g++
 					}
 				}
@@ -68,6 +63,29 @@ func Badged(glyph, dot RGB) []byte {
 		panic(err) // encoding an in-memory NRGBA cannot fail
 	}
 	return buf.Bytes()
+}
+
+// part is what a canvas point of the badged glyph shows.
+type part int
+
+const (
+	none    part = iota // transparent, also the gap around the dot
+	inFrame             // the glyph: frame and prompt
+	inDot               // the status dot
+)
+
+// badgeAt returns the part of the badged glyph at canvas point (x, y).
+func badgeAt(x, y float64) part {
+	dd := math.Hypot(x-dotX, y-dotY)
+	switch {
+	case dd <= dotR:
+		return inDot
+	case dd <= dotR+dotGap:
+		return none
+	case inGlyph(x, y):
+		return inFrame
+	}
+	return none
 }
 
 // inGlyph reports whether canvas point (x, y) is inside the glyph.

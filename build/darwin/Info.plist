@@ -8,6 +8,8 @@
     <string>shellight</string>
     <key>CFBundleExecutable</key>
     <string>shellight</string>
+    <key>CFBundleIconFile</key>
+    <string>icon</string>
     <key>CFBundleIdentifier</key>
     <string>dev.shellight.app</string>
     <key>CFBundleVersion</key>
