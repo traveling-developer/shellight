@@ -77,6 +77,7 @@ type ProposalEndpoint struct {
 // revoked, a rejected one approved.
 type DecidedProposal struct {
 	ID       string // chunk ID
+	RuleName string // the key the rule has, or had, in the policy
 	Approved bool   // else rejected
 	// Destination is the host:port of the rule's first endpoint, as in
 	// openshell term; empty without an endpoint.
@@ -176,6 +177,7 @@ func decided(chunks []v1.PolicyChunk) []DecidedProposal {
 		}
 		d := DecidedProposal{
 			ID:               c.ID,
+			RuleName:         c.RuleName,
 			Approved:         c.Status == statusApproved,
 			Binary:           c.Binary,
 			Decided:          c.DecidedAt,
@@ -313,7 +315,7 @@ func layer(ep v1.PolicyNetworkEndpoint) string {
 	if transportOnly(ep) {
 		return "L4"
 	}
-	l := "L7 " + cmp.Or(l7Protocols[strings.ToLower(ep.Protocol)], ep.Protocol)
+	l := l7Layer(ep)
 	switch ep.Access {
 	case v1.NetworkAccessPresetReadOnly:
 		l += " · read-only"
@@ -323,6 +325,12 @@ func layer(ep v1.PolicyNetworkEndpoint) string {
 		l += " · full"
 	}
 	return l
+}
+
+// l7Layer names the layer of an L7 endpoint with its protocol, e.g. "L7
+// REST".
+func l7Layer(ep v1.PolicyNetworkEndpoint) string {
+	return "L7 " + cmp.Or(l7Protocols[strings.ToLower(ep.Protocol)], ep.Protocol)
 }
 
 // l7Rule words an L7 allow or deny rule as openshell term does, e.g.

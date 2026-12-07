@@ -43,6 +43,12 @@
      and error are the sandbox state colours */
   --health-ok: #8dc21a;
   --health-none: #9a9e95;
+  /* Chips of the Policy tab: read-only paths and the initial policy, the
+     read-write paths and approved proposals (on --card-bg), providers */
+  --chip-bg: #f2f3ef;
+  --chip-card-text: #2c3320;
+  --chip-provider-bg: #e8ecf3;
+  --chip-provider-text: #3a4a66;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -78,6 +84,10 @@
     --row-selected-bg: #262b20;
     --health-ok: #b8e62a;
     --health-none: #9a9e95;
+    --chip-bg: #2a2d33;
+    --chip-card-text: #e3ebcb;
+    --chip-provider-bg: #2a3140;
+    --chip-provider-text: #b5c3de;
   }
 }
 

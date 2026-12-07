@@ -34,7 +34,8 @@
   // forwardErr, serviceErr and providerErr are set if reading those
   // failed. forwardKeys holds the keys (forwardKey) of the running
   // port forwards of all sandboxes; round is the number of the poll round
-  // shown. onReview opens the Proposals tab, onWorkspace the workspace view.
+  // shown. ruleCount is the number of network rules of its policy,
+  // undefined if not known. onReview opens the Proposals tab, onWorkspace the workspace view.
   let {
     sandbox,
     proposals,
@@ -44,6 +45,7 @@
     providerErr,
     forwardKeys,
     round,
+    ruleCount,
     onReview,
     onWorkspace,
   }: {
@@ -55,6 +57,7 @@
     providerErr: string;
     forwardKeys: Set<string>;
     round: number;
+    ruleCount: number | undefined;
     onReview: () => void;
     onWorkspace: () => void;
   } = $props();
@@ -140,7 +143,10 @@
   </div>
   <div>
     <dt>Policy</dt>
-    <dd>v{sandbox.policyVersion}</dd>
+    <dd>
+      v{sandbox.policyVersion}{#if ruleCount !== undefined}
+        · {ruleCount} network {ruleCount === 1 ? "rule" : "rules"}{/if}
+    </dd>
   </div>
 </dl>
 

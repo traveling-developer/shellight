@@ -33,6 +33,20 @@
     Record<string, { text: string; round: number; anyPhase: boolean; seen?: string }>
   >({});
 
+  // The effective policy of each sandbox (workspace/name) as last read,
+  // here so that it outlasts the details, the read it came from
+  // (policyRead) and the poll round that read started in; a sandbox read
+  // but not answered yet has no policy, or still the one before.
+  const policies = $state<Record<string, { read: string; round: number; done?: boolean; policy?: DashboardPolicy }>>(
+    {},
+  );
+
+  // policyRead names what a read of sb's policy depends on: it is read
+  // anew when the sandbox is created anew, loads another policy version,
+  // gets other providers, or its policy proposals can be read again.
+  const policyRead = (sb: DashboardSandbox) =>
+    JSON.stringify([sb.created, sb.policyVersion, sb.providers ?? [], sb.proposalErr === ""]);
+
   const keyOf = (sb: DashboardSandbox) => `${sb.workspace}/${sb.name}`;
 
   // seenAs tells a sandbox in another phase, or a new one of the same
@@ -43,10 +57,12 @@
 <script lang="ts">
   import {
     Dashboard,
+    type DashboardPolicy,
     type DashboardProvider,
     type DashboardSandbox,
   } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
   import Overview from "./Overview.svelte";
+  import Policy from "./Policy.svelte";
   import Proposals, { forgetProposals, pendingProposals } from "./Proposals.svelte";
   import StatusShape from "./StatusShape.svelte";
 
@@ -101,6 +117,46 @@
   });
 
   const key = $derived(keyOf(sandbox));
+
+  // The policy is read while the details show, on any tab: the Overview
+  // shows its number of network rules.
+  // A failed read is tried again in the next poll round.
+  $effect(() => {
+    const k = key;
+    const read = policyRead(sandbox);
+    const last = policies[k];
+    if (last?.read === read && !(last.done && last.policy?.error && round > last.round)) return;
+    const { workspace, name } = sandbox;
+    const started = round;
+    // Keep the policy shown until the new one is in.
+    policies[k] = { read, round: started, policy: last?.policy };
+    const done = (policy: DashboardPolicy) => {
+      // A later read has started meanwhile: its answer counts.
+      if (policies[k]?.read === read && policies[k].round === started)
+        policies[k] = { read, round: started, done: true, policy };
+    };
+    Dashboard.SandboxPolicy(workspace, name).then(done, (err) =>
+      done({
+        error: `Reading the policy failed: ${err}.`,
+        global: false,
+        version: 0,
+        pending: false,
+        lastChange: "",
+        cedar: false,
+        readOnly: null,
+        readWrite: null,
+        rules: null,
+      }),
+    );
+  });
+  const policy = $derived(policies[key]?.policy);
+  // Only for the version the Overview names: not for a pending or a
+  // global policy.
+  const ruleCount = $derived(
+    policy && !policy.error && !policy.cedar && !policy.pending && !policy.global
+      ? (policy.rules ?? []).length
+      : undefined,
+  );
 
   async function openShell() {
     const { workspace, name } = sandbox;
@@ -263,7 +319,7 @@
 {:else if tab === "logs"}
   <p class="later">Logs are not available here yet.</p>
 {:else if tab === "policy"}
-  <p class="later">The policy is not available here yet.</p>
+  <Policy {sandbox} {policy} />
 {:else}
   <Overview
     {sandbox}
@@ -274,6 +330,7 @@
     {providerErr}
     {forwardKeys}
     {round}
+    {ruleCount}
     onReview={() => (tab = "proposals")}
     {onWorkspace}
   />

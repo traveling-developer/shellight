@@ -330,6 +330,7 @@ func TestDecided(t *testing.T) {
 		c := chunk(id, status, "api.github.com", 443, "/usr/bin/gh")
 		c.DecidedAt = t0.Add(decided)
 		c.ReviewToken = "t-" + id
+		c.RuleName = "rule_" + id
 		if edit != nil {
 			edit(&c)
 		}
@@ -337,6 +338,7 @@ func TestDecided(t *testing.T) {
 	}
 	gh := func(d DecidedProposal, decided time.Duration) DecidedProposal {
 		d.Destination, d.Binary, d.Decided, d.ReviewToken = "api.github.com:443", "/usr/bin/gh", t0.Add(decided), "t-"+d.ID
+		d.RuleName = "rule_" + d.ID
 		return d
 	}
 	got := decided([]v1.PolicyChunk{

@@ -170,6 +170,7 @@ type DashboardProposal struct {
 // DashboardDecided is a decided policy proposal of a sandbox.
 type DashboardDecided struct {
 	ID          string `json:"id"`
+	RuleName    string `json:"ruleName"`    // the key the rule has, or had, in the policy
 	Approved    bool   `json:"approved"`    // else rejected
 	Destination string `json:"destination"` // host:port, empty without an endpoint
 	Binary      string `json:"binary"`
@@ -336,6 +337,7 @@ func dashboardSandbox(sb gateway.Sandbox) DashboardSandbox {
 	for _, p := range sb.Decided {
 		d.Decided = append(d.Decided, DashboardDecided{
 			ID:          p.ID,
+			RuleName:    p.RuleName,
 			Approved:    p.Approved,
 			Destination: p.Destination,
 			Binary:      p.Binary,
@@ -438,6 +440,104 @@ func (d *Dashboard) RevokeProposal(workspace, name, id string) string {
 	err := gateway.Revoke(context.Background(), workspace, name, id)
 	d.refresh()
 	return actionError("Revoke", err)
+}
+
+// DashboardPolicy is the effective policy of a sandbox, or why it could
+// not be read.
+type DashboardPolicy struct {
+	Error  string `json:"error"`  // why reading it failed; then the rest is empty
+	Global bool   `json:"global"` // the gateway's global policy applies
+	// Version is the version of the policy shown: the sandbox's latest, or
+	// the global one (0 if unknown).
+	Version uint32 `json:"version"`
+	// Pending says that the sandbox does not run Version yet.
+	Pending bool `json:"pending"`
+	// LastChange is when the sandbox loaded Version, in RFC 3339; empty if
+	// unknown, pending or global.
+	LastChange string `json:"lastChange"`
+	// Cedar says that the policy is written in Cedar; then it has no paths
+	// and no rules.
+	Cedar     bool                  `json:"cedar"`
+	ReadOnly  []string              `json:"readOnly"`
+	ReadWrite []string              `json:"readWrite"`
+	Rules     []DashboardPolicyRule `json:"rules"` // with endpoints, sorted by name
+}
+
+// DashboardPolicyRule is a network rule of a sandbox's policy.
+type DashboardPolicyRule struct {
+	Name string `json:"name"`
+	// Origin is provider, proposal or initial; empty if unknown.
+	Origin    string                  `json:"origin"`
+	Provider  string                  `json:"provider"` // for origin provider, empty if unknown
+	Endpoints []DashboardRuleEndpoint `json:"endpoints"`
+	Binaries  []string                `json:"binaries"`
+}
+
+// DashboardRuleEndpoint is one endpoint of a network rule, one per port.
+type DashboardRuleEndpoint struct {
+	HostPort string `json:"hostPort"` // host:port, *:port, the host alone or *
+	Layer    string `json:"layer"`    // e.g. "L4", "L7 REST · POST /v1/messages"
+}
+
+// SandboxPolicy reads the effective policy of the sandbox workspace/name
+// as the last poll round shows the sandbox: the round gives the loaded
+// version, the providers and the approved policy proposals.
+func (d *Dashboard) SandboxPolicy(workspace, name string) DashboardPolicy {
+	sb, ok := d.sandbox(workspace, name)
+	if !ok {
+		return DashboardPolicy{Error: "The sandbox is gone."}
+	}
+	of := gateway.PolicyOf{Workspace: workspace, Name: name, Version: sb.PolicyVersion, Providers: sb.Providers}
+	if sb.ProposalErr == "" {
+		of.Approved = []string{}
+		for _, p := range sb.Decided {
+			if p.Approved {
+				of.Approved = append(of.Approved, p.RuleName)
+			}
+		}
+	}
+	p, err := gateway.ReadPolicy(context.Background(), of)
+	if err != nil {
+		return DashboardPolicy{Error: fmt.Sprintf("Reading the policy failed: %s.", errorCause(err))}
+	}
+	return dashboardPolicy(p)
+}
+
+// sandbox returns the sandbox workspace/name of the status shown.
+func (d *Dashboard) sandbox(workspace, name string) (DashboardSandbox, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, ws := range d.status.Workspaces {
+		if ws.Name != workspace {
+			continue
+		}
+		for _, sb := range ws.Sandboxes {
+			if sb.Name == name {
+				return sb, true
+			}
+		}
+	}
+	return DashboardSandbox{}, false
+}
+
+func dashboardPolicy(p gateway.Policy) DashboardPolicy {
+	d := DashboardPolicy{
+		Global:     p.Global,
+		Version:    p.Version,
+		Pending:    p.Pending,
+		LastChange: rfc3339(p.LastChange),
+		Cedar:      p.Cedar,
+		ReadOnly:   p.ReadOnly,
+		ReadWrite:  p.ReadWrite,
+	}
+	for _, r := range p.Rules {
+		dr := DashboardPolicyRule{Name: r.Name, Origin: r.Origin, Provider: r.Provider, Binaries: r.Binaries}
+		for _, ep := range r.Endpoints {
+			dr.Endpoints = append(dr.Endpoints, DashboardRuleEndpoint(ep))
+		}
+		d.Rules = append(d.Rules, dr)
+	}
+	return d
 }
 
 // ActionResult is the outcome of an action whose effect only a later poll
