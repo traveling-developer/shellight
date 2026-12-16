@@ -11,9 +11,9 @@ ARG TASK_VERSION=v3.54.0
 ARG MACOS_SDK_URL=https://github.com/joseluisq/macosx-sdks/releases/download/14.5/MacOSX14.5.sdk.tar.xz
 ARG MACOS_SDK_SHA256=6e146275d19f027faa2e8354da5e0267513abf013b8f16ad65a231653a2b1c5d
 # OpenShell CLI for the nested test gateway; must match the openshell on the Mac
-ARG OPENSHELL_VERSION=0.1.11
-ARG OPENSHELL_SHA256_ARM64=d1aa7dc4c729ca40eece0491405120c545bc3e23150623a76c53ac3711e007b8
-ARG OPENSHELL_SHA256_AMD64=2e967c253b3dcd1a2e8a46d1fba87204e47959c3afa4bea5bd53d48e57481c00
+ARG OPENSHELL_VERSION=0.1.12
+ARG OPENSHELL_SHA256_ARM64=8eb74835466f39ca82d053462441680704b858410eacc42a9d5d9b735ea9f6bd
+ARG OPENSHELL_SHA256_AMD64=c7a405a031cd2900d04a6489980a01653b6adac003b821dba0d5cc0e46240b5d
 
 # cgo toolchain plus GTK4/WebKitGTK 6.0, which the wails3 CLI links against.
 # podman and friends: nested rootless Podman for the OpenShell test gateway.

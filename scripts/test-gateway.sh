@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Local OpenShell test gateway for development, running on the nested rootless
 # Podman inside the devcontainer. Follows the Podman section of
-# https://docs.nvidia.com/openshell/v0.1.11/how-it-works/gateways/container-deployment.md
+# https://docs.nvidia.com/openshell/v0.1.12/how-it-works/gateways/container-deployment.md
 #
 # State, mTLS bundle and CLI config live in .dev/test-gateway (git ignored).
 # A second gateway without TLS (auth mode plaintext) runs next to it, with its
@@ -26,8 +26,8 @@ EOF
   exit 1
 }
 
-# quay.io/ai-openshell/gateway:0.1.11, multi-arch index digest (checked 2026-12-06)
-GATEWAY_IMAGE="quay.io/ai-openshell/gateway:0.1.11@sha256:bd9d96fe8c9dd178028e74a99f9212fc00098123bae238a25d340ad9426b646e"
+# quay.io/ai-openshell/gateway:0.1.12, multi-arch index digest (checked 2026-12-16)
+GATEWAY_IMAGE="quay.io/ai-openshell/gateway:0.1.12@sha256:c171c95261db6e0d9e245057f21b70896ac9c435d2bc383415914ee72fab3a8c"
 CONTAINER_NAME="shellight-test-gateway"
 GATEWAY_NAME="shellight-test"
 # Same port inside and outside: sandbox supervisors call back to 127.0.0.1:<port>.
