@@ -61,6 +61,7 @@
     type DashboardProvider,
     type DashboardSandbox,
   } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
+  import Logs from "./Logs.svelte";
   import Overview from "./Overview.svelte";
   import Policy from "./Policy.svelte";
   import Proposals, { forgetProposals, pendingProposals } from "./Proposals.svelte";
@@ -72,7 +73,8 @@
   // providers failed. sandboxes are all sandboxes of the gateway.
   // forwardKeys holds the keys (forwardKey) of the running
   // port forwards of all sandboxes. round is the number of the poll round
-  // shown. onWorkspace opens the view of the sandbox's workspace.
+  // shown. paused says that the gateway has a problem and the details are
+  // hidden. onWorkspace opens the view of the sandbox's workspace.
   let {
     sandbox,
     tab = $bindable(),
@@ -83,6 +85,7 @@
     sandboxes,
     forwardKeys,
     round,
+    paused,
     onWorkspace,
   }: {
     sandbox: DashboardSandbox;
@@ -94,6 +97,7 @@
     sandboxes: DashboardSandbox[];
     forwardKeys: Set<string>;
     round: number;
+    paused: boolean;
     onWorkspace: () => void;
   } = $props();
 
@@ -317,7 +321,11 @@
 {#if tab === "proposals"}
   <Proposals {sandbox} {proposals} />
 {:else if tab === "logs"}
-  <p class="later">Logs are not available here yet.</p>
+  <!-- Anew for another sandbox, also one created anew under the same name
+       or on another gateway: with its own stream and without filters. -->
+  {#key `${key} ${sandbox.created}`}
+    <Logs workspace={sandbox.workspace} name={sandbox.name} {paused} />
+  {/key}
 {:else if tab === "policy"}
   <Policy {sandbox} {policy} />
 {:else}
@@ -456,12 +464,6 @@
 
   .version {
     font-weight: 400;
-    color: var(--text-secondary);
-  }
-
-  /* A tab that follows in a later version. */
-  .later {
-    margin: 0;
     color: var(--text-secondary);
   }
 </style>

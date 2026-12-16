@@ -21,6 +21,10 @@
 
   // null until the first answer from Go.
   let status = $state<DashboardStatus | null>(null);
+  // The last status without a problem, as long as its gateway is active. The
+  // details are built from it, so they outlast a problem of the gateway,
+  // hidden, with e.g. the lines and filters of the Logs tab.
+  let good = $state<DashboardStatus | null>(null);
   let selected = $state<SandboxKey | null>(null);
   // The workspace whose view shows instead of a sandbox, or null.
   let selectedWorkspace = $state<string | null>(null);
@@ -31,11 +35,11 @@
   // unless the menu or a notification asked for a sandbox.
   let autoSelected = false;
 
-  const sandboxes = $derived((status?.workspaces ?? []).flatMap((ws) => ws.sandboxes ?? []));
+  const sandboxes = $derived((good?.workspaces ?? []).flatMap((ws) => ws.sandboxes ?? []));
   const selectedSandbox = $derived(sandboxes.find((sb) => isSelected(sb)) ?? null);
   // The providers of the selected sandbox's workspace.
   const workspaceProviders = $derived(
-    (status?.workspaces ?? []).find((ws) => ws.name === selectedSandbox?.workspace)?.providers ?? [],
+    (good?.workspaces ?? []).find((ws) => ws.name === selectedSandbox?.workspace)?.providers ?? [],
   );
   // The sidebar head's line below the gateway name; empty while the gateway
   // has a problem.
@@ -74,6 +78,9 @@
   // after a gateway outage) is selected again.
   function apply(s: DashboardStatus) {
     status = s;
+    // The name is empty while the config cannot be read: that is no switch.
+    if (!s.problem) good = s;
+    else if (s.gateway.name && s.gateway.name !== good?.gateway.name) good = null;
     if (!autoSelected && sandboxes.length > 0) {
       autoSelected = true;
       select(sandboxes[0]);
@@ -195,28 +202,34 @@
              the view is back when the workspace is. -->
         <p class="placeholder">Workspace {selectedWorkspace} no longer exists</p>
       {/if}
-    {:else if selectedSandbox}
-      <SandboxDetails
-        sandbox={selectedSandbox}
-        bind:tab
-        {workspaceProviders}
-        forwardErr={status?.forwardErr ?? ""}
-        serviceErr={status?.serviceErr ?? ""}
-        providerErr={status?.providerErr ?? ""}
-        {sandboxes}
-        {forwardKeys}
-        round={status?.round ?? 0}
-        onWorkspace={() => selectWorkspace(selectedSandbox.workspace)}
-      />
-    {:else if status && selected}
+    {:else if status && selected && !selectedSandbox}
       <!-- The selection is kept while its sandbox is gone, e.g. after a
            click on the notification of a deleted sandbox, so the view is
            back when the sandbox is. -->
       <p class="placeholder">Sandbox {selected.name} no longer exists</p>
-    {:else if status}
+    {:else if status && !selectedSandbox}
       <!-- Like the empty detail pane of Mail or Notes, also when the
            sidebar is empty. -->
       <p class="placeholder">No sandbox selected</p>
+    {/if}
+    <!-- Outside the branches above: hidden, not gone, while the gateway has
+         a problem. -->
+    {#if selectedWorkspace === null && selectedSandbox}
+      <div class="details" class:hidden={!!status?.problem}>
+        <SandboxDetails
+          sandbox={selectedSandbox}
+          bind:tab
+          {workspaceProviders}
+          forwardErr={good?.forwardErr ?? ""}
+          serviceErr={good?.serviceErr ?? ""}
+          providerErr={good?.providerErr ?? ""}
+          {sandboxes}
+          {forwardKeys}
+          round={good?.round ?? 0}
+          paused={!!status?.problem}
+          onWorkspace={() => selectWorkspace(selectedSandbox.workspace)}
+        />
+      </div>
     {/if}
   </main>
 </div>
@@ -411,6 +424,15 @@
     gap: 20px;
     overflow-y: auto;
     padding: 20px 28px 28px;
+  }
+
+  /* No box of its own: the details lay out in .content. */
+  .details {
+    display: contents;
+  }
+
+  .details.hidden {
+    display: none;
   }
 
   .placeholder {

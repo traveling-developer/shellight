@@ -28,9 +28,14 @@ const statusEvent = "dashboard:status"
 // sandbox on its tab.
 const selectEvent = "dashboard:select"
 
+// logsEvent carries a DashboardLogs to the dashboard while its Logs tab
+// follows a sandbox.
+const logsEvent = "dashboard:logs"
+
 func init() {
 	application.RegisterEvent[DashboardStatus](statusEvent)
 	application.RegisterEvent[Selection](selectEvent)
+	application.RegisterEvent[DashboardLogs](logsEvent)
 }
 
 // SandboxKey identifies a sandbox.
@@ -386,6 +391,8 @@ type Dashboard struct {
 	// selection is the sandbox and tab to select once a new dashboard has
 	// loaded; nil to select the first sandbox.
 	selection *Selection
+	// logs is the log stream of the Logs tab; its stop is nil without one.
+	logs logStream
 
 	// kick asks gateway.Poll for a round at once after an action.
 	kick chan struct{}
@@ -714,6 +721,7 @@ func (d *Dashboard) show() {
 			d.mu.Lock()
 			if d.window == w {
 				d.window = nil
+				d.stopLogs()
 			}
 			d.mu.Unlock()
 			d.dock.HideAppIcon()

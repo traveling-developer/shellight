@@ -49,6 +49,8 @@
   --chip-card-text: #2c3320;
   --chip-provider-bg: #e8ecf3;
   --chip-provider-text: #3a4a66;
+  /* The source "sandbox" in the Logs tab */
+  --log-sandbox: #5e6b21;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -88,6 +90,7 @@
     --chip-card-text: #e3ebcb;
     --chip-provider-bg: #2a3140;
     --chip-provider-text: #b5c3de;
+    --log-sandbox: #c6d88a;
   }
 }
 
