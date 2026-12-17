@@ -10,6 +10,7 @@
     type DashboardStatus,
     type Selection,
   } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
+  import GatewayDetails from "./GatewayDetails.svelte";
   import { forwardKey } from "./Overview.svelte";
   import { pendingProposals } from "./Proposals.svelte";
   import SandboxDetails, { isTab, type Tab } from "./SandboxDetails.svelte";
@@ -28,6 +29,9 @@
   let selected = $state<SandboxKey | null>(null);
   // The workspace whose view shows instead of a sandbox, or null.
   let selectedWorkspace = $state<string | null>(null);
+  // Whether the gateway view shows instead of a sandbox or a workspace. It
+  // stays on a gateway switch and then shows the new gateway.
+  let gatewaySelected = $state(false);
   // The tab of the selected sandbox. It is not remembered: every selection
   // opens Overview, unless it names a tab (a clicked notification).
   let tab = $state<Tab>("overview");
@@ -42,11 +46,11 @@
     (good?.workspaces ?? []).find((ws) => ws.name === selectedSandbox?.workspace)?.providers ?? [],
   );
   // The sidebar head's line below the gateway name; empty while the gateway
-  // has a problem.
+  // has a problem. It wraps after a "·", never before one.
   const gatewayLine = $derived.by(() => {
     if (!status || status.problem) return "";
     const gw = status.gateway;
-    return [gw.health, gw.version && `v${gw.version}`, gw.authMode].filter(Boolean).join(" · ");
+    return [gw.health, gw.version && `v${gw.version}`, gw.type, gw.authMode].filter(Boolean).join("\u00a0· ");
   });
   const shownWorkspace = $derived(
     selectedWorkspace === null ? null : ((status?.workspaces ?? []).find((ws) => ws.name === selectedWorkspace) ?? null),
@@ -62,6 +66,7 @@
 
   function select(sb: DashboardSandbox) {
     tab = "overview";
+    gatewaySelected = false;
     selectedWorkspace = null;
     selected = { workspace: sb.workspace, name: sb.name };
   }
@@ -69,8 +74,17 @@
   function selectWorkspace(name: string) {
     autoSelected = true;
     tab = "overview";
+    gatewaySelected = false;
     selected = null;
     selectedWorkspace = name;
+  }
+
+  function selectGateway() {
+    autoSelected = true;
+    tab = "overview";
+    selected = null;
+    selectedWorkspace = null;
+    gatewaySelected = true;
   }
 
   // apply shows s. The selection is kept while its sandbox is missing, so a
@@ -104,6 +118,7 @@
   function selectKey(sel: Selection) {
     autoSelected = true;
     tab = isTab(sel.tab) ? sel.tab : "overview";
+    gatewaySelected = false;
     selectedWorkspace = null;
     selected = { workspace: sel.workspace, name: sel.name };
   }
@@ -122,8 +137,9 @@
     <!-- Room for the traffic lights; the window is dragged by it. -->
     <div class="titlebar"></div>
     <!-- The active gateway: its name, or "-" while it is not known; the
-         dot takes the colour of its health. -->
-    <div class="gateway">
+         dot takes the colour of its health. A click opens the gateway
+         view. -->
+    <button class="gateway" class:selected={gatewaySelected} onclick={selectGateway}>
       <svg width="26" height="26" viewBox="0 0 31 30" aria-hidden="true">
         <rect x="2" y="3" width="26" height="24" rx="7" />
         <path d="M12.5 11.5l4 3.5-4 3.5" />
@@ -135,7 +151,7 @@
           <span class="gateway-line">{gatewayLine}</span>
         {/if}
       </span>
-    </div>
+    </button>
     <nav>
       {#if status && !status.problem}
         {#each status.workspaces ?? [] as ws (ws.name)}
@@ -187,6 +203,8 @@
       {#if status.detail}
         <p class="error-box">{status.detail}</p>
       {/if}
+    {:else if status && gatewaySelected}
+      <GatewayDetails gateway={status.gateway} />
     {:else if selectedWorkspace !== null}
       {#if shownWorkspace}
         <WorkspaceDetails workspace={shownWorkspace} providerErr={status?.providerErr ?? ""} />
@@ -264,6 +282,13 @@
     border: 1px solid var(--separator);
     border-radius: 8px;
     background: var(--content-bg);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+
+  .gateway.selected {
+    background: var(--selected-bg);
   }
 
   .gateway svg {
@@ -308,8 +333,7 @@
     color: var(--text-secondary);
   }
 
-  .gateway-name,
-  .gateway-line {
+  .gateway-name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

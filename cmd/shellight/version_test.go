@@ -87,6 +87,10 @@ func TestUntestedGatewayShown(t *testing.T) {
 		t.Errorf("dashboard hint = %q, want the untested version", got)
 	}
 
+	if !dashboardStatus(&s, time.Now()).Gateway.Untested {
+		t.Error("dashboard gateway is not marked untested")
+	}
+
 	// An unreachable gateway shows no hint, even with a known version.
 	s.Err = errors.New("connection refused")
 	if got := dashboardStatus(&s, time.Now()).VersionHint; got != "" {

@@ -273,6 +273,35 @@ func writeConfig(t *testing.T, metadata string) {
 	t.Setenv("XDG_CONFIG_HOME", xdg)
 }
 
+func TestGatewayType(t *testing.T) {
+	tests := []struct {
+		name, metadata, want string
+	}{
+		{"local", `{"gateway_endpoint":"http://127.0.0.1:1","is_remote":false}`, "local"},
+		{"remote", `{"gateway_endpoint":"http://127.0.0.1:1","is_remote":true}`, "remote"},
+		{"no is_remote", `{"gateway_endpoint":"http://127.0.0.1:1"}`, ""},
+		{"null", `{"is_remote":null}`, ""},
+		{"not a bool", `{"is_remote":"yes"}`, ""},
+		{"no JSON", `is_remote`, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "metadata.json"), []byte(tt.metadata), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if got := gatewayType(dir); got != tt.want {
+				t.Errorf("gatewayType = %q, want %q", got, tt.want)
+			}
+		})
+	}
+	t.Run("no metadata.json", func(t *testing.T) {
+		if got := gatewayType(t.TempDir()); got != "" {
+			t.Errorf("gatewayType = %q, want none", got)
+		}
+	})
+}
+
 func TestPollErrors(t *testing.T) {
 	t.Run("no CLI config", func(t *testing.T) {
 		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -373,6 +402,9 @@ func livePoll(t *testing.T, dir, name, authMode string) Status {
 	}
 	if s.Name != name || s.AuthMode != authMode || s.Info.Version == "" || len(s.Info.Drivers) == 0 {
 		t.Errorf("status = %+v", s)
+	}
+	if s.Type != "local" || s.Source != "user" {
+		t.Errorf("type = %q, source = %q, want local, user", s.Type, s.Source)
 	}
 	if s.ForwardErr != nil {
 		t.Error(s.ForwardErr)

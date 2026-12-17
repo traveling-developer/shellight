@@ -5,7 +5,9 @@ package gateway
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -30,8 +32,12 @@ type Status struct {
 	Name     string // active gateway; empty if the CLI config cannot be read
 	Endpoint string // as in the CLI config, e.g. https://127.0.0.1:17690
 	AuthMode string // as in the CLI config: mtls, plaintext, none, ...
-	Info     Info
-	Err      error // reading the config, connecting or fetching failed
+	// Type is local or remote as the CLI registered the gateway; empty if
+	// the CLI config does not say.
+	Type   string
+	Source string // where the CLI config has the gateway: user or system
+	Info   Info
+	Err    error // reading the config, connecting or fetching failed
 	// Round is the number of the poll round, counted from 1 by Poll; 0
 	// outside Poll. It is not part of equal.
 	Round uint64
@@ -168,6 +174,7 @@ func retryAfter(failures int) time.Duration {
 // equal reports whether s and o would show the same.
 func (s Status) equal(o Status) bool {
 	return s.Name == o.Name && s.Endpoint == o.Endpoint && s.AuthMode == o.AuthMode &&
+		s.Type == o.Type && s.Source == o.Source &&
 		errText(s.Err) == errText(o.Err) && errText(s.ForwardErr) == errText(o.ForwardErr) &&
 		errText(s.ServiceErr) == errText(o.ServiceErr) &&
 		errText(s.ProviderErr) == errText(o.ProviderErr) &&
@@ -189,7 +196,8 @@ func poll(ctx context.Context) Status {
 	if err != nil {
 		return Status{Err: err}
 	}
-	s := Status{Name: cfg.Name, Endpoint: cfg.Endpoint, AuthMode: string(cfg.AuthMode)}
+	s := Status{Name: cfg.Name, Endpoint: cfg.Endpoint, AuthMode: string(cfg.AuthMode),
+		Type: gatewayType(cfg.Dir), Source: string(cfg.Source)}
 	sdk, err := connect(cfg)
 	if err != nil {
 		s.Err = err
@@ -247,6 +255,26 @@ func loadConfig() (*sdkgw.Config, error) {
 		return nil, fmt.Errorf("gateway config: %w", err)
 	}
 	return cfg, nil
+}
+
+// gatewayType reads from metadata.json in the gateway's config directory dir
+// whether the gateway is local or remote; the SDK config leaves it out. It
+// is empty if the file does not say or cannot be read.
+func gatewayType(dir string) string {
+	data, err := os.ReadFile(filepath.Join(dir, "metadata.json"))
+	if err != nil {
+		return ""
+	}
+	var meta struct {
+		IsRemote *bool `json:"is_remote"`
+	}
+	if err := json.Unmarshal(data, &meta); err != nil || meta.IsRemote == nil {
+		return ""
+	}
+	if *meta.IsRemote {
+		return "remote"
+	}
+	return "local"
 }
 
 // connect returns a client of the gateway in cfg; the connection opens on

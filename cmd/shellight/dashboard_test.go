@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 func TestDashboardStatus(t *testing.T) {
 	now := time.Date(2026, 11, 11, 10, 0, 0, 0, time.Local)
 	cet := time.FixedZone("CET", 3600)
-	reachable := gateway.Status{Name: "gw", AuthMode: "mtls", ForwardErr: errors.New("openshell forward list: exit status 1"),
+	reachable := gateway.Status{Name: "gw", AuthMode: "mtls", Type: "local", Source: "user", ForwardErr: errors.New("openshell forward list: exit status 1"),
 		ServiceErr: errors.New("services: unavailable"), Info: gateway.Info{
 			Version: "0.1.8", Health: "Healthy",
 			Drivers: []string{"podman"},
@@ -73,8 +74,12 @@ func TestDashboardStatus(t *testing.T) {
 		},
 	}}
 
-	// What the sidebar head shows of the reachable gateways above.
-	gw := DashboardGateway{Name: "gw", Health: "Healthy", HealthState: "ok", Version: "0.1.8", AuthMode: "mTLS"}
+	// What the dashboard shows of the reachable gateways; only the one of
+	// reachable has a known type and source.
+	gw := DashboardGateway{Name: "gw", Health: "Healthy", HealthState: "ok", Version: "0.1.8", AuthMode: "mTLS",
+		SDKVersion: strings.TrimPrefix(sdkVersion, "v")}
+	typed := gw
+	typed.Type, typed.Source = "local", "user"
 
 	tests := []struct {
 		name string
@@ -107,7 +112,7 @@ func TestDashboardStatus(t *testing.T) {
 			DashboardStatus{Gateway: gw, ProviderErr: "providers: unavailable",
 				Workspaces: []DashboardWorkspace{}}},
 		{"grouped by workspace", &reachable, DashboardStatus{
-			Gateway:    gw,
+			Gateway:    typed,
 			ForwardErr: "openshell forward list: exit status 1",
 			ServiceErr: "services: unavailable",
 			Workspaces: []DashboardWorkspace{

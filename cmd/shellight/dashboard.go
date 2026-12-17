@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -81,17 +82,25 @@ type DashboardStatus struct {
 	ProviderErr string `json:"providerErr"`
 }
 
-// DashboardGateway is the active gateway in the sidebar head. Only Name is
+// DashboardGateway is the active gateway in the sidebar head and the
+// gateway view. Only Name is
 // set while the gateway has a Problem, and only if it is known.
 type DashboardGateway struct {
 	Name string `json:"name"`
 	// Health is Healthy, Degraded, Unhealthy or Unknown.
 	Health string `json:"health"`
-	// HealthState picks the colour of Health: ok, busy, error, or none for
-	// no result yet.
+	// HealthState picks the shape and colour of Health: ok, busy, error, or
+	// none for no result yet.
 	HealthState string `json:"healthState"`
+	Type        string `json:"type"`     // local or remote, empty if unknown
+	Source      string `json:"source"`   // of its CLI config: user or system
 	Version     string `json:"version"`  // without a leading "v"
 	AuthMode    string `json:"authMode"` // mTLS, plaintext or none
+	// SDKVersion is the OpenShell SDK version shellight is built with,
+	// without a leading "v"; empty if unknown.
+	SDKVersion string `json:"sdkVersion"`
+	// Untested says that Version differs from SDKVersion in major or minor.
+	Untested bool `json:"untested"`
 }
 
 // DashboardWorkspace is a workspace with its sandboxes and its providers,
@@ -233,8 +242,12 @@ func dashboardStatus(s *gateway.Status, now time.Time) DashboardStatus {
 		Name:        s.Name,
 		Health:      cmp.Or(s.Info.Health, string(v1.ServiceStatusUnknown)),
 		HealthState: healthState(s.Info.Health),
+		Type:        s.Type,
+		Source:      s.Source,
 		Version:     s.Info.Version,
 		AuthMode:    authLabel(s.AuthMode),
+		SDKVersion:  strings.TrimPrefix(sdkVersion, "v"),
+		Untested:    untestedVersion(s.Info.Version, sdkVersion),
 	}
 	ds.VersionHint = versionHint(s.Info.Version, sdkVersion)
 	if s.ForwardErr != nil {

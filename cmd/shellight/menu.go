@@ -99,10 +99,14 @@ func statusShapes(c shapeColours) map[gateway.State][]byte {
 // connecting is the gateway line before the first poll result.
 const connecting = "Gateway: connecting…"
 
-// authLabel is an auth mode of the CLI config as shellight writes it.
+// authLabel is an auth mode of the CLI config as shellight writes it. The
+// SDK gives the mode none as an empty string.
 func authLabel(mode string) string {
-	if mode == "mtls" {
+	switch mode {
+	case "mtls":
 		return "mTLS"
+	case "":
+		return "none"
 	}
 	return mode
 }
