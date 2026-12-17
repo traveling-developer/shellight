@@ -300,7 +300,8 @@ type notifier struct {
 // hands a click that launches the app only to a handler set before the
 // launch finishes. From then on a click on a notification, also on one from
 // an earlier run in Notification Center, calls open with its sandbox and
-// tab, or with ok false if it names no sandbox, as one about a gone sandbox;
+// tab in its own goroutine, or with ok false if it names no sandbox, as one
+// about a gone sandbox;
 // one that carries data but names no sandbox is logged. Starting asks for
 // no permission.
 func (n *notifier) start(open func(sel Selection, ok bool)) {
@@ -318,7 +319,10 @@ func (n *notifier) start(open func(sel Selection, ok bool)) {
 			if !ok && len(r.Response.UserInfo) > 0 {
 				log.Print("notifications: clicked notification names no sandbox")
 			}
-			open(sel, ok)
+			// macOS calls this on the main thread. Opening the dashboard
+			// waits for that thread, and showing the Dock icon from it
+			// crashes the app.
+			go open(sel, ok)
 		}
 	})
 	n.mu.Lock()
