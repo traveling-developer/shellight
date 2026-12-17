@@ -36,6 +36,7 @@ type LogLine struct {
 	Time    time.Time
 	Source  string // gateway or sandbox
 	Level   string // INFO, WARN, ERROR, OCSF, …
+	Target  string // the module that logged it; "ocsf" for OCSF lines
 	Message string
 	// Fields are the structured fields with a value, sorted by key. They
 	// never hold a command line.
@@ -188,7 +189,7 @@ func logLine(e *v1.WatchLogEvent) (LogLine, bool) {
 	case e.Kind != v1.WatchLogKindLog || e.Log == nil:
 		return LogLine{}, false
 	}
-	l := LogLine{Time: e.Log.Timestamp, Source: e.Log.Source, Level: e.Log.Level, Message: withoutCommand(*e.Log)}
+	l := LogLine{Time: e.Log.Timestamp, Source: e.Log.Source, Level: e.Log.Level, Target: e.Log.Target, Message: withoutCommand(*e.Log)}
 	if l.Source == "" { // as the gateway's own source filter reads it
 		l.Source = "gateway"
 	}

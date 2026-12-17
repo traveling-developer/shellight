@@ -29,6 +29,7 @@ type DashboardLogLine struct {
 	Time    string `json:"time"`   // RFC 3339 with milliseconds, empty if unknown
 	Source  string `json:"source"` // gateway or sandbox
 	Level   string `json:"level"`  // INFO, WARN, ERROR, OCSF, …
+	Target  string `json:"target"` // the module that logged it
 	Message string `json:"message"`
 	// Fields never hold a command line.
 	Fields []DashboardLogField `json:"fields"`
@@ -95,6 +96,7 @@ func dashboardLogs(stream string, b gateway.LogBatch) DashboardLogs {
 			Time:    formatTime(l.Time, "2006-01-02T15:04:05.000Z07:00"),
 			Source:  l.Source,
 			Level:   l.Level,
+			Target:  l.Target,
 			Message: l.Message,
 		}
 		for _, f := range l.Fields {

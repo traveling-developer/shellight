@@ -13,11 +13,11 @@ import (
 func TestDashboardLogs(t *testing.T) {
 	at := time.Date(2026, 12, 16, 15, 29, 36, 412_900_000, time.FixedZone("CET", 3600))
 	got := dashboardLogs("s1", gateway.LogBatch{Cursor: "c7", Lines: []gateway.LogLine{
-		{Time: at, Source: "sandbox", Level: "INFO", Message: "Flushed", Fields: []gateway.LogField{{Key: "proposals", Value: "2"}}},
+		{Time: at, Source: "sandbox", Level: "INFO", Target: "t", Message: "Flushed", Fields: []gateway.LogField{{Key: "proposals", Value: "2"}}},
 		{Notice: true, Message: "gap"},
 	}})
 	want := DashboardLogs{Stream: "s1", Cursor: "c7", Lines: []DashboardLogLine{
-		{Time: "2026-12-16T14:29:36.412Z", Source: "sandbox", Level: "INFO", Message: "Flushed", Fields: []DashboardLogField{{Key: "proposals", Value: "2"}}},
+		{Time: "2026-12-16T14:29:36.412Z", Source: "sandbox", Level: "INFO", Target: "t", Message: "Flushed", Fields: []DashboardLogField{{Key: "proposals", Value: "2"}}},
 		{Notice: true, Message: "gap"},
 	}}
 	if !reflect.DeepEqual(got, want) {

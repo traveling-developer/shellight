@@ -14,7 +14,7 @@
   import { Clipboard, Events } from "@wailsio/runtime";
   import { tick } from "svelte";
   import { DashboardLogs as logsEvent } from "../bindings/events/index.js";
-  import { append, filterLines, plain, time, verdict, type Filter, type Line, type Source } from "./logs";
+  import { append, details, filterLines, plain, preciseTime, time, verdict, type Filter, type Line, type Source } from "./logs";
 
   // The sandbox whose logs show. They are followed as long as this
   // component lives, but not while paused: then the stream stops, and it
@@ -89,6 +89,80 @@
     lastTop = list.scrollTop;
   }
 
+  // The line whose details show below the list. It stays when the cap drops
+  // it from the list, and closes when a filter hides it.
+  let selected = $state.raw<Line | null>(null);
+  const detail = $derived(selected && details(selected));
+  // The focus stays on the list, so this tells a screen reader the line.
+  const activeId = $derived(shown.some((l) => l.id === selected?.id) ? `log-line-${selected?.id}` : undefined);
+  $effect(() => {
+    if (selected && filterLines([selected], filter).length === 0) selected = null;
+  });
+
+  // select shows the details of l and stops following, so l stays in view.
+  async function select(l: Line) {
+    clearTimeout(clickTimer);
+    selected = l;
+    following = false;
+    await tick(); // the details take room from the list
+    list.querySelector(`[data-id="${l.id}"]`)?.scrollIntoView({ block: "nearest" });
+  }
+
+  // toggle selects l, or closes its details.
+  function toggle(l: Line) {
+    if (l.id === selected?.id) selected = null;
+    else void select(l);
+  }
+
+  // A click toggles a line; marking text does not. The details move the
+  // list, so a click waits until it can no longer become a double click,
+  // which marks a word.
+  let clickTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(clickTimer));
+  function onclick(ev: MouseEvent) {
+    clearTimeout(clickTimer);
+    if (ev.detail > 1 || !(ev.target instanceof Element) || !getSelection()?.isCollapsed) return;
+    const id = Number(ev.target.closest<HTMLElement>(".line")?.dataset.id);
+    const l = shown.find((l) => l.id === id);
+    if (!l) return;
+    clickTimer = setTimeout(() => {
+      if (getSelection()?.isCollapsed) toggle(l);
+    }, 300);
+  }
+
+  // lowestInView is the lowest line in view, also if only a part of it is.
+  function lowestInView(): Line | undefined {
+    const bottom = list.scrollTop + list.clientHeight;
+    const el = [...list.querySelectorAll<HTMLElement>(".line")].filter((el) => el.offsetTop < bottom).at(-1);
+    return shown.find((l) => l.id === Number(el?.dataset.id));
+  }
+
+  // The arrow keys go to the next line once one is selected; before that
+  // they scroll. Enter and Space select the lowest line in view, or close
+  // the details. With a modifier the keys keep their usual meaning.
+  function onkeydown(ev: KeyboardEvent) {
+    if (ev.metaKey || ev.altKey || ev.ctrlKey || ev.shiftKey) return;
+    if (ev.key === "Enter" || ev.key === " ") {
+      ev.preventDefault();
+      const l = selected ?? lowestInView();
+      if (l && !ev.repeat) toggle(l);
+      return;
+    }
+    if (!selected || (ev.key !== "ArrowDown" && ev.key !== "ArrowUp")) return;
+    ev.preventDefault();
+    const id = selected.id;
+    const next =
+      ev.key === "ArrowDown"
+        ? shown.find((l) => !l.notice && l.id > id)
+        : shown.filter((l) => !l.notice && l.id < id).at(-1);
+    if (next) void select(next);
+  }
+
+  // Escape in the search field clears the search.
+  function onescape(ev: KeyboardEvent) {
+    if (ev.key === "Escape" && !(ev.target instanceof HTMLInputElement && ev.target.type === "search")) selected = null;
+  }
+
   let copied = $state("");
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => () => clearTimeout(copiedTimer));
@@ -104,6 +178,8 @@
     copiedTimer = setTimeout(() => (copied = ""), 1500);
   }
 </script>
+
+<svelte:window onkeydown={onescape} />
 
 <div class="logs">
   <div class="toolbar">
@@ -128,13 +204,32 @@
   {/if}
 
   <div class="frame">
-    <div class="list" bind:this={list} bind:clientHeight={height} {onscroll}>
+    <div
+      class="list"
+      role="listbox"
+      aria-label="Log lines"
+      aria-activedescendant={activeId}
+      tabindex="0"
+      bind:this={list}
+      bind:clientHeight={height}
+      {onscroll}
+      {onclick}
+      {onkeydown}
+    >
       {#each shown as l (l.id)}
         {#if l.notice}
           <p class="notice" data-id={l.id}>{l.message}</p>
         {:else}
           {@const v = verdict(l)}
-          <div class="line" class:warn={l.level === "WARN"} data-id={l.id}>
+          <div
+            id="log-line-{l.id}"
+            class="line"
+            class:warn={l.level === "WARN"}
+            class:selected={l.id === selected?.id}
+            role="option"
+            aria-selected={l.id === selected?.id}
+            data-id={l.id}
+          >
             <span class="time">{time(l.time)}</span>
             <span class={l.source === "sandbox" ? "sandbox" : "gateway"}>{l.source}</span>
             <span class="level {l.level.toLowerCase()}">{l.level}</span>
@@ -164,6 +259,25 @@
       <span>Newest at the bottom</span>
     </div>
   </div>
+
+  {#if selected && detail}
+    <section class="details" aria-label="Log line details">
+      <p class="head">
+        {#if detail.event}<span class="event">{detail.event}</span>{/if}
+        <span class="when">{preciseTime(selected.time)}{detail.severity && ` · severity ${detail.severity}`}</span>
+      </p>
+      {#if detail.rows.length > 0}
+        <dl>
+          {#each detail.rows as r, i (i)}
+            <div class:wide={r.label === "Message"}>
+              <dt>{r.label}</dt>
+              <dd>{r.value}</dd>
+            </div>
+          {/each}
+        </dl>
+      {/if}
+    </section>
+  {/if}
 </div>
 
 <style>
@@ -305,6 +419,14 @@
     background: var(--busy-box-bg);
   }
 
+  .line.selected {
+    background: var(--row-selected-bg);
+  }
+
+  .list:focus-visible {
+    outline-offset: -2px;
+  }
+
   .message {
     overflow-wrap: anywhere;
   }
@@ -371,5 +493,55 @@
     background: var(--tile-bg);
     font-size: 12px;
     color: var(--text-secondary);
+  }
+
+  .details {
+    flex: none;
+    max-height: 40%;
+    box-sizing: border-box;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    border: 1px solid var(--separator);
+    border-radius: 10px;
+    background: var(--tile-bg);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+  }
+
+  .event {
+    font-weight: 700;
+  }
+
+  .when,
+  dt {
+    color: var(--text-secondary);
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 6px 20px;
+    margin: 0;
+    font-size: 12px;
+  }
+
+  .wide {
+    grid-column: 1 / -1;
+  }
+
+  dd {
+    margin: 0;
+    font-family: "SF Mono", ui-monospace, monospace;
+    overflow-wrap: anywhere;
   }
 </style>

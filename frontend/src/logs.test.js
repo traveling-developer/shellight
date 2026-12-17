@@ -2,13 +2,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { append, filterLines, maxLines, plain, time, verdict } from "./logs.ts";
+import { append, details, filterLines, maxLines, plain, preciseTime, time, verdict } from "./logs.ts";
 
 const line = (source, level, message, fields = []) => ({
   notice: false,
   time: "2026-12-16T15:29:36.412Z",
   source,
   level,
+  target: level === "OCSF" ? "ocsf" : "openshell_sandbox",
   message,
   fields,
 });
@@ -71,4 +72,78 @@ test("plain text", () => {
     ].join("\n"),
   );
   assert.equal(time(""), "--:--:--");
+});
+
+// Lines of the test gateway, and from the tests of OpenShell's shorthand.rs
+// where it has none.
+test("details of an OCSF line", () => {
+  for (const [message, event, severity, rows] of [
+    [
+      "NET:OPEN [MED] DENIED /usr/bin/bash(67) -> example.org:80 [policy:- engine:opa] [reason:transparent_tcp_policy_denied]",
+      "NET:OPEN · Denied",
+      "Medium",
+      { Destination: "example.org:80", Process: "/usr/bin/bash (pid 67)", Reason: "transparent_tcp_policy_denied" },
+    ],
+    [
+      "NET:OPEN [INFO] ALLOWED /usr/bin/bash(60) -> example.com:80 [policy:allow_example_com_80 engine:opa]",
+      "NET:OPEN · Allowed",
+      "Informational",
+      { Destination: "example.com:80", Process: "/usr/bin/bash (pid 60)", Policy: "allow_example_com_80" },
+    ],
+    [
+      "NET:REFUSE [MED] DENIED example.org [reason:policy_dns_ineligible]",
+      "NET:REFUSE · Denied",
+      "Medium",
+      { Destination: "example.org", Reason: "policy_dns_ineligible" },
+    ],
+    ["NET:LISTEN [INFO] 127.0.0.1:3128", "NET:LISTEN", "Informational", { Destination: "127.0.0.1:3128" }],
+    ["NET:OPEN [INFO] [msg:relay open (channel_id=ch-42)]", "NET:OPEN", "Informational", { Message: "relay open (channel_id=ch-42)" }],
+    [
+      "NET:OPEN [HIGH] DENIED node(7) -> [::1]:443/tcp [policy:p engine:nftables] [reason:a [b] c]",
+      "NET:OPEN · Denied",
+      "High",
+      { Destination: "[::1]:443/tcp", Process: "node (pid 7)", Policy: "p", Reason: "a [b] c" },
+    ],
+    [
+      "HTTP:GET [INFO] ALLOWED curl(88) -> GET https://api.example.com/v1/item(1) [policy:default-egress engine:mechanistic]",
+      "HTTP:GET · Allowed",
+      "Informational",
+      { Destination: "GET https://api.example.com/v1/item(1)", Process: "curl (pid 88)", Policy: "default-egress" },
+    ],
+    [
+      "HTTP:POST [MED] DENIED POST http://httpbin.org:443/item(1) [policy:httpbin engine:l7] [attempt:2 cached:true reason:not in policy]",
+      "HTTP:POST · Denied",
+      "Medium",
+      { Destination: "POST http://httpbin.org:443/item(1)", Policy: "httpbin", Reason: "not in policy", Message: "attempt:2 cached:true" },
+    ],
+    ["SSH:OPEN [INFO] ALLOWED", "SSH:OPEN · Allowed", "Informational", {}],
+    ["SSH:FAIL [LOW]", "SSH:FAIL", "Low", {}],
+    ["PROC:TERMINATE [INFO] /usr/bin/bash(65) [exit:0]", "PROC:TERMINATE", "Informational", { Message: "/usr/bin/bash(65) [exit:0]" }],
+    ["CONFIG:LOADED [INFO] DENIED is free text [version:2]", "CONFIG:LOADED", "Informational", { Message: "DENIED is free text [version:2]" }],
+    ["NET:OPEN [INFO] some new format", "NET:OPEN", "Informational", { Message: "some new format" }],
+  ]) {
+    const d = details(line("sandbox", "OCSF", message));
+    assert.deepEqual([d.event, d.severity, Object.fromEntries(d.rows.map((r) => [r.label, r.value]))], [event, severity, rows], message);
+  }
+});
+
+test("details of other lines and of OCSF lines that do not parse", () => {
+  const rows = (l) => details(l).rows.map((r) => `${r.label}: ${r.value}`);
+  assert.deepEqual(rows(lines[3]), [
+    "Source: sandbox",
+    "Level: WARN",
+    "Target: openshell_sandbox",
+    "Message: Denied staged transparent connection",
+    "destination: 198.18.0.2:80",
+  ]);
+  for (const message of ["", "NET:OPEN", "NET:OPEN [NEW] DENIED x", "no shorthand at all"]) {
+    const d = details(line("sandbox", "OCSF", message));
+    assert.equal(d.event, "");
+    assert.equal(d.rows.find((r) => r.label === "Message")?.value ?? "", message);
+  }
+});
+
+test("time with milliseconds", () => {
+  assert.equal(preciseTime("2026-12-16T15:29:36.412Z"), "15:29:36.412");
+  assert.equal(preciseTime(""), "--:--:--");
 });

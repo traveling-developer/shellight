@@ -26,9 +26,9 @@ func TestLogLine(t *testing.T) {
 		skip bool
 	}{
 		{name: "fields sorted, empty ones dropped",
-			in: log(v1.LogLine{Source: "sandbox", Level: "INFO", Message: "Flushed",
+			in: log(v1.LogLine{Source: "sandbox", Level: "INFO", Target: "openshell_sandbox", Message: "Flushed",
 				Fields: map[string]string{"summaries": "1", "proposals": "2", "reason": ""}}),
-			want: LogLine{Time: at, Source: "sandbox", Level: "INFO", Message: "Flushed",
+			want: LogLine{Time: at, Source: "sandbox", Level: "INFO", Target: "openshell_sandbox", Message: "Flushed",
 				Fields: []LogField{{"proposals", "2"}, {"summaries", "1"}}}},
 		{name: "no source is the gateway",
 			in:   log(v1.LogLine{Level: "INFO", Message: "m"}),
