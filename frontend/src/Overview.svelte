@@ -182,8 +182,8 @@
           <li class:soon={st?.level === "soon"}>
             <div class="provider">
               <span class="provider-name">{name}</span>
-              {#if provider?.type}
-                <span class="provider-type">{provider.type}</span>
+              {#if provider?.profile}
+                <span class="provider-profile">{provider.profile}</span>
               {/if}
             </div>
             {#if st}
@@ -379,7 +379,7 @@
     font-weight: 600;
   }
 
-  .provider-type {
+  .provider-profile {
     font-size: 12px;
     color: var(--text-secondary);
   }

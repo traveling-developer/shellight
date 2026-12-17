@@ -11,8 +11,9 @@
     type Selection,
   } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
   import GatewayDetails from "./GatewayDetails.svelte";
+  import { settleLifecycle } from "./lifecycle.svelte";
   import { forwardKey } from "./Overview.svelte";
-  import { pendingProposals } from "./Proposals.svelte";
+  import { forgetProposals, pendingProposals } from "./Proposals.svelte";
   import SandboxDetails, { isTab, type Tab } from "./SandboxDetails.svelte";
   import StatusShape from "./StatusShape.svelte";
   import WorkspaceDetails from "./WorkspaceDetails.svelte";
@@ -59,6 +60,11 @@
   const forwardKeys = $derived(
     new Set(sandboxes.flatMap((sb) => (sb.forwards ?? []).map((f) => forwardKey(sb.workspace, sb.name, f.port)))),
   );
+
+  // Here and not in a view: the actions are started from several, and the
+  // counts of policy proposals show in all of them.
+  $effect(() => settleLifecycle(sandboxes, good?.round ?? 0));
+  $effect(() => forgetProposals(sandboxes));
 
   function isSelected(sb: DashboardSandbox): boolean {
     return sb.workspace === selected?.workspace && sb.name === selected?.name;
@@ -207,13 +213,20 @@
       <GatewayDetails gateway={status.gateway} />
     {:else if selectedWorkspace !== null}
       {#if shownWorkspace}
-        <WorkspaceDetails workspace={shownWorkspace} providerErr={status?.providerErr ?? ""} />
+        <WorkspaceDetails
+          workspace={shownWorkspace}
+          providerErr={status?.providerErr ?? ""}
+          round={status?.round ?? 0}
+          onSandbox={select}
+        />
       {:else if status?.providerErr}
         <!-- A workspace with providers only is gone from the list while
              reading the providers fails; say why instead of "not selected". -->
         <WorkspaceDetails
           workspace={{ name: selectedWorkspace, sandboxes: null, providers: null }}
           providerErr={status.providerErr}
+          round={status.round}
+          onSandbox={select}
         />
       {:else if status}
         <!-- The selection is kept, like that of a sandbox that is gone, so
@@ -241,7 +254,6 @@
           forwardErr={good?.forwardErr ?? ""}
           serviceErr={good?.serviceErr ?? ""}
           providerErr={good?.providerErr ?? ""}
-          {sandboxes}
           {forwardKeys}
           round={good?.round ?? 0}
           paused={!!status?.problem}

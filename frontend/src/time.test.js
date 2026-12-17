@@ -34,10 +34,10 @@ test("created shows the local time and the age", () => {
 });
 
 test("expiry, as the workspace view words it", () => {
-  assert.deepEqual(expiry("", now), { text: "no expiry", level: "", title: "" });
-  assert.deepEqual(expiry(before(-6 * h), now), { text: "expires in 6 h", level: "soon", title: "27 Nov 2026, 22:30" });
+  assert.deepEqual(expiry("", now), { text: "never", level: "", title: "" });
+  assert.deepEqual(expiry(before(-6 * h), now), { text: "in 6 h", level: "soon", title: "27 Nov 2026, 22:30" });
   assert.equal(expiry(before(-3 * d), now).level, "");
-  assert.equal(expiry(before(2 * d), now).text, "expired 2 d ago");
+  assert.equal(expiry(before(2 * d), now).text, "2 d ago");
 });
 
 test("providerStatus, as the Overview words it", () => {

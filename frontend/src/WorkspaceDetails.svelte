@@ -1,11 +1,62 @@
 <script lang="ts">
+  import { keyOf, lifecycle, lifecycleBusy, lifecycleFailed } from "./lifecycle.svelte";
+  import { pendingProposals } from "./Proposals.svelte";
+  import StatusShape from "./StatusShape.svelte";
   import { expiry } from "./time";
-  import type { DashboardWorkspace } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
+  import type {
+    DashboardSandbox,
+    DashboardWorkspace,
+  } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
 
-  // providerErr is set if reading the providers failed.
-  let { workspace, providerErr }: { workspace: DashboardWorkspace; providerErr: string } = $props();
+  // providerErr is set if reading the providers failed. round is the number
+  // of the poll round shown. onSandbox opens the view of a sandbox.
+  let {
+    workspace,
+    providerErr,
+    round,
+    onSandbox,
+  }: {
+    workspace: DashboardWorkspace;
+    providerErr: string;
+    round: number;
+    onSandbox: (sb: DashboardSandbox) => void;
+  } = $props();
 
   const providers = $derived(workspace.providers ?? []);
+  const sandboxes = $derived(workspace.sandboxes ?? []);
+  const profileErrs = $derived([...new Set(providers.map((p) => p.profileErr).filter(Boolean))]);
+
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  // Not known while reading them fails for a sandbox: 0 would say that
+  // there is nothing to review.
+  const proposalCount = $derived(
+    sandboxes.some((sb) => sb.proposalErr)
+      ? "proposals unknown"
+      : `${count(
+          sandboxes.reduce((n, sb) => n + pendingProposals(sb).length, 0),
+          "proposal",
+          "proposals",
+        )} waiting`,
+  );
+  const summary = $derived(
+    [
+      count(sandboxes.length, "sandbox", "sandboxes"),
+      // Not known while reading them fails.
+      !providerErr && count(providers.length, "provider", "providers"),
+      proposalCount,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
+
+  const usedBy = (provider: string) => sandboxes.filter((sb) => sb.providers?.includes(provider));
+
+  // "Ready", "Stopped · exit 0", "Error · image pull failed": the reason
+  // says more than the exit code.
+  function phaseLine(sb: DashboardSandbox): string {
+    if (sb.reason) return `${sb.phase} · ${sb.reason}`;
+    return sb.exitCode == null ? sb.phase : `${sb.phase} · exit ${sb.exitCode}`;
+  }
 
   // The clock the expiry texts and colours follow between poll rounds.
   let now = $state(Date.now());
@@ -16,8 +67,9 @@
 </script>
 
 <header>
+  <p class="kind">Workspace</p>
   <h1>{workspace.name}</h1>
-  <p class="subtitle">workspace</p>
+  <p class="subtitle">{summary}</p>
 </header>
 
 <section>
@@ -30,13 +82,92 @@
   {#if providerErr}
     <p class="error-box">{providerErr}</p>
   {:else if providers.length > 0}
+    {#each profileErrs as err (err)}
+      <p class="error-box">{err}</p>
+    {/each}
+    <div class="table">
+      <table>
+        <thead>
+          <tr>
+            <th class="w-name">Name</th>
+            <th class="w-profile">Profile</th>
+            <th>Credentials</th>
+            <th>Expiry</th>
+            <th>Policy</th>
+            <th class="w-used">Used by</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each providers as p (p.name)}
+            {@const e = expiry(p.expiresAt, now)}
+            <tr class={e.level}>
+              <td class="name">{p.name}</td>
+              <td>
+                {p.profile}
+                {#if p.category}<span class="sub">{p.category}</span>{/if}
+              </td>
+              <td title={p.credentialErr || undefined}>
+                {#if p.credentialErr}
+                  -
+                {:else if p.credentials}
+                  {p.credentials}
+                  <span class="sub">{p.credentialKeys}</span>
+                {:else}
+                  {p.credentialKeys}
+                {/if}
+              </td>
+              <td class="expiry {e.level}" title={e.title || undefined}>{e.text}</td>
+              <td>
+                {p.endpoints || (p.profileErr ? "-" : "no profile")}
+                {#if p.binaries}<span class="sub">{p.binaries}</span>{/if}
+              </td>
+              <td>
+                {#each usedBy(p.name) as sb, i (sb.name)}{i > 0 ? ", " : ""}<button
+                    class="link"
+                    onclick={() => onSandbox(sb)}>{sb.name}</button
+                  >{:else}-{/each}
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+    <p class="hint">
+      Expired and soon-expiring credentials (under 24 h) are marked here only, no notification. Create, update and
+      rotate in the CLI.
+    </p>
+  {/if}
+</section>
+
+<section>
+  <h2>
+    Sandboxes
+    {#if sandboxes.length === 0}
+      <span class="count">none</span>
+    {/if}
+  </h2>
+  {#if sandboxes.length > 0}
     <ul class="framed">
-      {#each providers as p (p.name)}
-        {@const e = expiry(p.expiresAt, now)}
+      {#each sandboxes as sb (sb.name)}
+        {@const key = keyOf(sb)}
+        {@const pending = pendingProposals(sb).length}
         <li>
-          <span class="name">{p.name}</span>
-          <span class="type">{p.type}</span>
-          <span class="expiry {e.level}" title={e.title || undefined}>{e.text}</span>
+          <StatusShape state={sb.state} />
+          <button class="sandbox" onclick={() => onSandbox(sb)}>{sb.name}</button>
+          <span class="phase" class:error={sb.state === "error"}>{phaseLine(sb)}</span>
+          {#if pending > 0}
+            <span class="badge" title="Pending policy proposals">{pending}</span>
+          {/if}
+          <!-- Only where it can start, unlike in the sandbox's header: a
+               disabled button in every row would be noise. -->
+          {#if sb.canStart}
+            <button class="start" disabled={!!lifecycleBusy[key]} onclick={() => lifecycle("Start", sb, round)}>
+              {lifecycleBusy[key]?.action === "Start" ? "Starting…" : "Start"}
+            </button>
+          {/if}
+          {#if lifecycleFailed[key]}
+            <p class="error-box failed">{lifecycleFailed[key].text}</p>
+          {/if}
         </li>
       {/each}
     </ul>
@@ -47,7 +178,7 @@
   header {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
   }
 
   h1 {
@@ -57,77 +188,169 @@
     overflow-wrap: anywhere;
   }
 
-  .subtitle {
+  .kind,
+  .subtitle,
+  .hint {
     margin: 0;
-    color: var(--text-subtitle);
   }
 
-  section {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  h2 {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin: 0;
-    font-size: 15px;
-    font-weight: 700;
-  }
-
-  .count {
-    font-size: 13px;
-    font-weight: 400;
+  .kind {
+    font-size: 11px;
     color: var(--text-secondary);
   }
 
-  .framed {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    border: 1px solid var(--separator);
-    border-radius: 10px;
-    overflow: hidden;
+  .subtitle {
+    color: var(--text-subtitle);
   }
 
-  .framed li {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 10px;
-    align-items: baseline;
-    padding: 10px 14px;
+  .hint {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .table {
+    border: 1px solid var(--separator);
+    border-radius: 10px;
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    min-width: 760px;
+    table-layout: fixed;
+    border-collapse: collapse;
+  }
+
+  th {
+    padding: 8px 6px;
+    background: var(--tile-bg);
+    font-size: 11px;
+    font-weight: 600;
+    text-align: left;
+    color: var(--text-secondary);
+  }
+
+  .w-name,
+  .w-used {
+    width: 18%;
+  }
+
+  .w-profile {
+    width: 20%;
+  }
+
+  td {
+    padding: 11px 6px;
+    border-top: 1px solid var(--separator);
+    overflow-wrap: anywhere;
     user-select: text;
     -webkit-user-select: text;
   }
 
-  .framed li + li {
-    border-top: 1px solid var(--separator);
+  th:first-child,
+  td:first-child {
+    padding-left: 14px;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: 14px;
+  }
+
+  tr.soon {
+    background: var(--busy-box-bg);
+  }
+
+  tr.expired {
+    background: var(--error-box-bg);
   }
 
   .name {
-    font: 600 13px "SF Mono", ui-monospace, monospace;
-    overflow-wrap: anywhere;
+    font-weight: 600;
   }
 
-  .type {
-    flex: 1 1 auto;
-    font: 12px "SF Mono", ui-monospace, monospace;
+  .sub {
+    display: block;
+    font-size: 12px;
     color: var(--text-secondary);
   }
 
   .expiry {
-    margin-left: auto;
-    color: var(--text-secondary);
+    color: var(--text-subtitle);
   }
 
   .expiry.soon {
     color: var(--busy);
+    font-weight: 600;
   }
 
   .expiry.expired {
     color: var(--error);
     font-weight: 600;
+  }
+
+  .link,
+  .sandbox {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .link {
+    color: var(--link);
+  }
+
+  .link:hover {
+    color: var(--link-hover);
+    text-decoration: underline;
+  }
+
+  .sandbox {
+    color: inherit;
+    font-weight: 600;
+  }
+
+  .sandbox:hover {
+    text-decoration: underline;
+  }
+
+  .phase {
+    flex: 1;
+    min-width: 0;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+  }
+
+  .phase.error {
+    color: var(--error-box-text);
+  }
+
+  .badge {
+    padding: 1px 7px;
+    border-radius: 9px;
+    background: #b8e62a;
+    color: #161a12;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .start {
+    padding: 3px 10px;
+    border: 1px solid var(--button-border);
+    border-radius: 6px;
+    background: var(--button-bg);
+    color: var(--button-text);
+    font: 500 12px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  }
+
+  .start:disabled {
+    opacity: 0.5;
+  }
+
+  .failed {
+    flex-basis: 100%;
   }
 </style>

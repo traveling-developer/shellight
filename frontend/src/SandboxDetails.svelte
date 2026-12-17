@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import { keyOf, lifecycle, lifecycleBusy, lifecycleFailed } from "./lifecycle.svelte";
+
   // The tabs of a sandbox.
   const tabs = ["overview", "proposals", "logs", "policy"] as const;
   export type Tab = (typeof tabs)[number];
@@ -13,25 +15,6 @@
   // runs, and the text of the last failed one until the next click.
   const shellBusy = $state<Record<string, boolean>>({});
   const shellFailed = $state<Record<string, string>>({});
-  type Lifecycle = "Stop" | "Start" | "Restart";
-
-  // Likewise the lifecycle action that runs. A restart runs until the
-  // sandbox has stopped and its start is accepted. The action stays
-  // after a successful call, with the last poll round started before it
-  // returned, until a later round shows the new phase: the buttons still
-  // follow the old phase until then. Go passes on the round it asks for
-  // after the action even if nothing changed, so such a round always comes.
-  const lifecycleBusy = $state<Record<string, { action: Lifecycle; round?: number }>>({});
-  // The text of the last failed lifecycle action, until the next click or
-  // until the sandbox changes: seen is the sandbox (seenAs) as the first
-  // poll round after round shows it. A failed restart may have left it in
-  // another phase than it had at the click, and may leave it in yet
-  // another one later, e.g. Stopped after a wait that timed out in
-  // Stopping: its text stays through any phase, until the sandbox is gone
-  // or created anew.
-  const lifecycleFailed = $state<
-    Record<string, { text: string; round: number; anyPhase: boolean; seen?: string }>
-  >({});
 
   // The effective policy of each sandbox (workspace/name) as last read,
   // here so that it outlasts the details, and the created time of the
@@ -49,12 +32,6 @@
   // gets other providers, or its policy proposals can be read again.
   const policyRead = (sb: DashboardSandbox) =>
     JSON.stringify([keyOf(sb), sb.created, sb.policyVersion, sb.providers ?? [], sb.proposalErr === ""]);
-
-  const keyOf = (sb: DashboardSandbox) => `${sb.workspace}/${sb.name}`;
-
-  // seenAs tells a sandbox in another phase, or a new one of the same
-  // name, from sb; with anyPhase only the new one.
-  const seenAs = (sb: DashboardSandbox, anyPhase = false) => (anyPhase ? sb.created : `${sb.phase} ${sb.created}`);
 </script>
 
 <script lang="ts">
@@ -68,17 +45,16 @@
   import Logs from "./Logs.svelte";
   import Overview from "./Overview.svelte";
   import Policy from "./Policy.svelte";
-  import Proposals, { forgetProposals, pendingProposals } from "./Proposals.svelte";
+  import Proposals, { pendingProposals } from "./Proposals.svelte";
   import StatusShape from "./StatusShape.svelte";
 
   // tab is the tab shown. workspaceProviders are the providers of the
   // sandbox's workspace. forwardErr is set if listing the port forwards
   // failed, serviceErr and providerErr if reading the services or the
-  // providers failed. sandboxes are all sandboxes of the gateway.
-  // forwardKeys holds the keys (forwardKey) of the running
-  // port forwards of all sandboxes. round is the number of the poll round
-  // shown. paused says that the gateway has a problem and the details are
-  // hidden. onWorkspace opens the view of the sandbox's workspace.
+  // providers failed. forwardKeys holds the keys (forwardKey) of the
+  // running port forwards of all sandboxes. round is the number of the poll
+  // round shown. paused says that the gateway has a problem and the details
+  // are hidden. onWorkspace opens the view of the sandbox's workspace.
   let {
     sandbox,
     tab = $bindable(),
@@ -86,7 +62,6 @@
     forwardErr,
     serviceErr,
     providerErr,
-    sandboxes,
     forwardKeys,
     round,
     paused,
@@ -98,7 +73,6 @@
     forwardErr: string;
     serviceErr: string;
     providerErr: string;
-    sandboxes: DashboardSandbox[];
     forwardKeys: Set<string>;
     round: number;
     paused: boolean;
@@ -106,8 +80,6 @@
   } = $props();
 
   const proposals = $derived(pendingProposals(sandbox));
-
-  $effect(() => forgetProposals(sandboxes));
 
   // shellProblem says why "Open shell" is unavailable (no Ghostty 1.3 or
   // later), else it is empty. Asked when the dashboard loads and whenever
@@ -188,57 +160,6 @@
     }
   }
 
-  const lifecycleCalls = {
-    Stop: Dashboard.StopSandbox,
-    Start: Dashboard.StartSandbox,
-    Restart: Dashboard.RestartSandbox,
-  };
-
-  // Busy until a poll round after the call shows the new phase; after a
-  // failed call the buttons come back at once.
-  async function lifecycle(action: Lifecycle) {
-    const { workspace, name } = sandbox;
-    const k = key;
-    const anyPhase = action === "Restart";
-    lifecycleBusy[k] = { action };
-    delete lifecycleFailed[k];
-    try {
-      const res = await lifecycleCalls[action](workspace, name);
-      if (res.error) {
-        lifecycleFailed[k] = { text: res.error, round: res.round, anyPhase };
-        delete lifecycleBusy[k];
-      } else {
-        lifecycleBusy[k] = { action, round: res.round };
-      }
-    } catch (err) {
-      lifecycleFailed[k] = { text: `${action} failed: ${err}.`, round, anyPhase };
-      delete lifecycleBusy[k];
-    }
-  }
-
-  // Forget, also for other sandboxes, the actions a later poll round has
-  // answered, and the failures of sandboxes that have changed phase (but
-  // for a failed restart), are gone or were created anew: the text is about the sandbox as it was. A
-  // round without sandboxes, e.g. of an unreachable gateway, says nothing
-  // about them and keeps the failures.
-  $effect(() => {
-    for (const [k, busy] of Object.entries(lifecycleBusy)) {
-      if (busy.round !== undefined && round > busy.round) delete lifecycleBusy[k];
-    }
-    if (sandboxes.length === 0) return;
-    const shown = new Map(sandboxes.map((sb) => [keyOf(sb), sb]));
-    for (const [k, failed] of Object.entries(lifecycleFailed)) {
-      const sb = shown.get(k);
-      const seen = sb && seenAs(sb, failed.anyPhase);
-      if (failed.seen === undefined) {
-        if (round > failed.round && seen) failed.seen = seen;
-        else if (round > failed.round) delete lifecycleFailed[k];
-      } else if (seen !== failed.seen) {
-        delete lifecycleFailed[k];
-      }
-    }
-  });
-
   const ready = $derived(sandbox.phase === "Ready");
 </script>
 
@@ -271,7 +192,7 @@
           </button>
         </span>
         <span title={sandbox.canStop ? undefined : "Restart needs a sandbox that is Ready, Completed or in Error."}>
-          <button class="action" disabled={!sandbox.canStop || !!lifecycleBusy[key]} onclick={() => lifecycle("Restart")}>
+          <button class="action" disabled={!sandbox.canStop || !!lifecycleBusy[key]} onclick={() => lifecycle("Restart", sandbox, round)}>
             <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"></path>
               <path d="M13.5 2.5v3h-3"></path>
@@ -280,7 +201,7 @@
           </button>
         </span>
         <span title={sandbox.canStart ? undefined : "Start needs a sandbox that is Stopped, Completed, or failed with an exit code."}>
-          <button class="action" disabled={!sandbox.canStart || !!lifecycleBusy[key]} onclick={() => lifecycle("Start")}>
+          <button class="action" disabled={!sandbox.canStart || !!lifecycleBusy[key]} onclick={() => lifecycle("Start", sandbox, round)}>
             <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M4.5 2.8v10.4a.6.6 0 0 0 .9.5l8.4-5.2a.6.6 0 0 0 0-1L5.4 2.3a.6.6 0 0 0-.9.5z" fill="currentColor"></path>
             </svg>
@@ -288,7 +209,7 @@
           </button>
         </span>
         <span title={sandbox.canStop ? undefined : "Stop needs a sandbox that is Ready, Completed or in Error."}>
-          <button class="action" disabled={!sandbox.canStop || !!lifecycleBusy[key]} onclick={() => lifecycle("Stop")}>
+          <button class="action" disabled={!sandbox.canStop || !!lifecycleBusy[key]} onclick={() => lifecycle("Stop", sandbox, round)}>
             <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
               <rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor"></rect>
             </svg>

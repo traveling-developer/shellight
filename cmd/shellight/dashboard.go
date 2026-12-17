@@ -115,7 +115,24 @@ type DashboardWorkspace struct {
 // credential or config values.
 type DashboardProvider struct {
 	Name string `json:"name"`
-	Type string `json:"type"`
+	// Profile is the name of its provider profile, or its type marked as
+	// unprofiled; the bare type if the profiles could not be read, which
+	// ProfileErr then says.
+	Profile    string `json:"profile"`
+	ProfileErr string `json:"profileErr"`
+	Category   string `json:"category"` // of the profile, else empty
+	// Credentials says how many required credentials it has, e.g. "1/1
+	// required", and CredentialKeys how many in all, e.g. "1 key".
+	// Credentials is empty without a profile. Both are empty if
+	// CredentialErr says that counting them failed.
+	Credentials    string `json:"credentials"`
+	CredentialKeys string `json:"credentialKeys"`
+	CredentialErr  string `json:"credentialErr"`
+	// Endpoints and Binaries say what its profile brings into a policy,
+	// e.g. "3 endpoints" and "2 binaries · inference"; empty without a
+	// profile, Binaries also if there is nothing to say.
+	Endpoints string `json:"endpoints"`
+	Binaries  string `json:"binaries"`
 	// ExpiresAt is when its first credential expires, in RFC 3339; empty
 	// if none expires. The dashboard says how long until then, so the
 	// text keeps up with the clock between poll rounds.
@@ -282,7 +299,48 @@ func dashboardStatus(s *gateway.Status, now time.Time) DashboardStatus {
 }
 
 func dashboardProvider(p gateway.Provider) DashboardProvider {
-	return DashboardProvider{Name: p.Name, Type: p.Type, ExpiresAt: rfc3339(p.ExpiresAt)}
+	d := DashboardProvider{
+		Name:          p.Name,
+		ProfileErr:    p.ProfileErr,
+		CredentialErr: p.KeysErr,
+		ExpiresAt:     rfc3339(p.ExpiresAt),
+	}
+	if p.KeysErr == "" {
+		d.CredentialKeys = count(p.Keys, "key", "keys")
+	}
+	switch prof := p.Profile; {
+	case prof != nil:
+		d.Profile, d.Category = prof.Name, prof.Category
+		d.Endpoints = count(prof.Endpoints, "endpoint", "endpoints")
+		var more []string
+		if prof.Binaries > 0 {
+			more = append(more, count(prof.Binaries, "binary", "binaries"))
+		}
+		if prof.Inference {
+			more = append(more, "inference")
+		}
+		d.Binaries = strings.Join(more, " · ")
+		switch {
+		case p.KeysErr != "":
+		case prof.Required == 0:
+			d.Credentials = "none required"
+		default:
+			d.Credentials = fmt.Sprintf("%d/%d required", prof.Present, prof.Required)
+		}
+	case p.ProfileErr != "":
+		d.Profile = p.Type
+	default:
+		d.Profile = p.Type + " (unprofiled)"
+	}
+	return d
+}
+
+// count is n with the word for it: "1 key", "2 keys".
+func count(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
 }
 
 // shownExitCode returns the exit code of sb if its phase is one the code

@@ -345,6 +345,14 @@ func TestLive(t *testing.T) {
 	if !usesProvider(s, "proptest-key") {
 		t.Error("no sandbox uses a listed provider proptest-key of its workspace; run scripts/test-gateway.sh propose")
 	}
+	for _, p := range s.Info.Providers {
+		if p.KeysErr != "" || p.ProfileErr != "" {
+			t.Errorf("provider %s: keys: %s, profile: %s", p.Name, p.KeysErr, p.ProfileErr)
+		}
+		if p.Name == "proptest-key" && (p.Keys != 1 || p.Profile == nil || p.Profile.Required != 1 || p.Profile.Present != 1) {
+			t.Errorf("provider proptest-key = %+v, profile %+v, want 1/1 required and 1 key", p, p.Profile)
+		}
+	}
 }
 
 // usesProvider reports whether s lists the provider name and a sandbox of

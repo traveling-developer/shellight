@@ -100,11 +100,11 @@ func TestDashboardStatus(t *testing.T) {
 		{"providers", &withProviders, DashboardStatus{
 			Gateway: gw,
 			Workspaces: []DashboardWorkspace{ // also those with providers only
-				{Name: "default", Providers: []DashboardProvider{{Name: "anthropic", Type: "anthropic"}}},
+				{Name: "default", Providers: []DashboardProvider{{Name: "anthropic", Profile: "anthropic (unprofiled)", CredentialKeys: "0 keys"}}},
 				{Name: "team",
 					Sandboxes: []DashboardSandbox{{Name: "a", Workspace: "team", Phase: "Ready", State: "ok", CanStop: true,
 						Created: "2026-11-11T09:00:00Z", PolicyVersion: 1, Providers: []string{"github", "anthropic"}}},
-					Providers: []DashboardProvider{{Name: "github", Type: "github", ExpiresAt: "2026-11-11T19:00:00Z"}}},
+					Providers: []DashboardProvider{{Name: "github", Profile: "github (unprofiled)", CredentialKeys: "0 keys", ExpiresAt: "2026-11-11T19:00:00Z"}}},
 			},
 		}},
 		{"provider error", &gateway.Status{Name: "gw", AuthMode: "mtls", ProviderErr: errors.New("providers: unavailable"),
@@ -157,6 +157,37 @@ func TestDashboardStatus(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := dashboardStatus(tt.s, now); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("dashboardStatus =\n%+v\nwant\n%+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDashboardProvider(t *testing.T) {
+	prof := gateway.ProviderProfile{Name: "GitHub", Category: "source control", Required: 1, Present: 1, Endpoints: 3, Binaries: 2}
+	llm := gateway.ProviderProfile{Name: "LLM", Category: "inference", Endpoints: 1, Inference: true}
+	both := prof
+	both.Binaries, both.Inference = 1, true
+	tests := []struct {
+		name string
+		p    gateway.Provider
+		want DashboardProvider
+	}{
+		{"profile", gateway.Provider{Name: "p", Type: "github", Keys: 1, Profile: &prof},
+			DashboardProvider{Name: "p", Profile: "GitHub", Category: "source control", Credentials: "1/1 required", CredentialKeys: "1 key",
+				Endpoints: "3 endpoints", Binaries: "2 binaries"}},
+		{"nothing required, no binaries", gateway.Provider{Name: "p", Type: "llm", Keys: 2, Profile: &llm},
+			DashboardProvider{Name: "p", Profile: "LLM", Category: "inference", Credentials: "none required", CredentialKeys: "2 keys",
+				Endpoints: "1 endpoint", Binaries: "inference"}},
+		{"keys not read", gateway.Provider{Name: "p", Type: "github", KeysErr: "no CLI", Profile: &both},
+			DashboardProvider{Name: "p", Profile: "GitHub", Category: "source control", CredentialErr: "no CLI",
+				Endpoints: "3 endpoints", Binaries: "1 binary · inference"}},
+		{"profiles not read", gateway.Provider{Name: "p", Type: "github", Keys: 1, ProfileErr: "boom"},
+			DashboardProvider{Name: "p", Profile: "github", ProfileErr: "boom", CredentialKeys: "1 key"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := dashboardProvider(tt.p); got != tt.want {
+				t.Errorf("dashboardProvider =\n%+v\nwant\n%+v", got, tt.want)
 			}
 		})
 	}

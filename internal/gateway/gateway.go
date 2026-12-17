@@ -216,7 +216,8 @@ func poll(ctx context.Context) Status {
 	// providers under their workspace, so skip them when the gateway is
 	// unreachable. They run side by side, each within fetchTimeout, so a
 	// slow gateway holds up a round by fetchTimeout once, not per call.
-	// The exception is attachProposals: it gives the draft read of each
+	// There are two exceptions. fetchProviders reads in two steps with a
+	// fetchTimeout each. attachProposals gives the draft read of each
 	// sandbox its own fetchTimeout and runs maxDraftReads of them at a
 	// time, so with more sandboxes than that a slow gateway holds it up
 	// by fetchTimeout per batch, up to draftsTimeout. It only writes the
@@ -235,7 +236,7 @@ func poll(ctx context.Context) Status {
 	}
 	wg.Go(func() { attachProposals(ctx, sdk, s.Info.Sandboxes) })
 	within(func(c context.Context) { eps, s.ServiceErr = fetchServices(c, sdk) })
-	within(func(c context.Context) { s.Info.Providers, s.ProviderErr = fetchProviders(c, sdk) })
+	wg.Go(func() { s.Info.Providers, s.ProviderErr = fetchProviders(ctx, sdk, s.Name) })
 	within(func(c context.Context) { fwds, s.ForwardErr = listForwards(c) })
 	wg.Wait()
 

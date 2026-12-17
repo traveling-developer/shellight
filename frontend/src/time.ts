@@ -49,15 +49,16 @@ export type Expiry = {
 };
 
 // expiry describes the first credential expiry at (RFC 3339, empty for
-// none) at the time now, as the workspace view words it.
+// none) at the time now, in the short form of the workspace view's table:
+// "never", "in 6 h", "2 d ago".
 export function expiry(at: string, now: number): Expiry {
-  if (!at) return { text: "no expiry", level: "", title: "" };
+  if (!at) return { text: "never", level: "", title: "" };
   const t = Date.parse(at);
   if (Number.isNaN(t)) return { text: at, level: "", title: "" };
   const title = fullTime.format(t);
   const left = t - now;
-  if (left <= 0) return { text: `expired ${span(-left)} ago`, level: "expired", title };
-  return { text: `expires in ${span(left)}`, level: left < day ? "soon" : "", title };
+  if (left <= 0) return { text: `${span(-left)} ago`, level: "expired", title };
+  return { text: `in ${span(left)}`, level: left < day ? "soon" : "", title };
 }
 
 // providerStatus is a provider's status in a sandbox's Overview: "Ready",
