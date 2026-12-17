@@ -6,9 +6,13 @@
   } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
   import { full, seen } from "./time";
 
-  // policy is the sandbox's effective policy as last read; undefined while
-  // the first read runs.
-  let { sandbox, policy }: { sandbox: DashboardSandbox; policy: DashboardPolicy | undefined } = $props();
+  // policy is the sandbox's effective policy as last read; undefined if
+  // none was read yet. error says why the last read failed, or is empty.
+  let {
+    sandbox,
+    policy,
+    error,
+  }: { sandbox: DashboardSandbox; policy: DashboardPolicy | undefined; error: string } = $props();
 
   // The rules shown before "+ N more rules" expands the list.
   const firstRules = 4;
@@ -40,11 +44,16 @@
 </script>
 
 {#if !policy}
-  <p class="muted">Reading the policy…</p>
-{:else if policy.error}
-  <p class="error-box">{policy.error}</p>
+  {#if error}
+    <p class="error-box">{error}</p>
+  {:else}
+    <p class="muted">Reading the policy…</p>
+  {/if}
 {:else}
   <div class="policy">
+    {#if error}
+      <p class="error-box">{error} Below is the policy as last read.</p>
+    {/if}
     <div class="summary">
       <span>
         {#if policy.version}<strong>v{policy.version}</strong> ·{/if}

@@ -34,18 +34,21 @@
   >({});
 
   // The effective policy of each sandbox (workspace/name) as last read,
-  // here so that it outlasts the details, the read it came from
-  // (policyRead) and the poll round that read started in; a sandbox read
-  // but not answered yet has no policy, or still the one before.
-  const policies = $state<Record<string, { read: string; round: number; done?: boolean; policy?: DashboardPolicy }>>(
-    {},
-  );
+  // here so that it outlasts the details, and the created time of the
+  // sandbox it was read for: one created anew does not show the policy of
+  // the one before. error says why the last read failed, or is empty;
+  // policy is then the one read before it, undefined if there is none.
+  const policies = $state<Record<string, { created: string; policy?: DashboardPolicy; error: string }>>({});
 
-  // policyRead names what a read of sb's policy depends on: it is read
-  // anew when the sandbox is created anew, loads another policy version,
+  // How long after an answer the policy is read again, as often as the
+  // gateway is polled.
+  const policyEvery = 5_000;
+
+  // policyRead names what makes a new read of sb's policy due at once: the
+  // sandbox is another one or created anew, loads another policy version,
   // gets other providers, or its policy proposals can be read again.
   const policyRead = (sb: DashboardSandbox) =>
-    JSON.stringify([sb.created, sb.policyVersion, sb.providers ?? [], sb.proposalErr === ""]);
+    JSON.stringify([keyOf(sb), sb.created, sb.policyVersion, sb.providers ?? [], sb.proposalErr === ""]);
 
   const keyOf = (sb: DashboardSandbox) => `${sb.workspace}/${sb.name}`;
 
@@ -55,6 +58,7 @@
 </script>
 
 <script lang="ts">
+  import { untrack } from "svelte";
   import {
     Dashboard,
     type DashboardPolicy,
@@ -123,41 +127,48 @@
   const key = $derived(keyOf(sandbox));
 
   // The policy is read while the details show, on any tab: the Overview
-  // shows its number of network rules.
-  // A failed read is tried again in the next poll round.
+  // shows its number of network rules. It is read at once when policyRead
+  // changes, and again policyEvery after each answer, also after a failed
+  // one: a newer version the sandbox has not loaded and a global policy
+  // change nothing in the poll rounds. The policy shown stays until the
+  // next one is in; a failed read only adds its error. While the gateway
+  // has a problem nothing is read.
+  const read = $derived(policyRead(sandbox));
   $effect(() => {
-    const k = key;
-    const read = policyRead(sandbox);
-    const last = policies[k];
-    if (last?.read === read && !(last.done && last.policy?.error && round > last.round)) return;
-    const { workspace, name } = sandbox;
-    const started = round;
-    // Keep the policy shown until the new one is in.
-    policies[k] = { read, round: started, policy: last?.policy };
-    const done = (policy: DashboardPolicy) => {
-      // A later read has started meanwhile: its answer counts.
-      if (policies[k]?.read === read && policies[k].round === started)
-        policies[k] = { read, round: started, done: true, policy };
+    void read;
+    if (paused) return;
+    const { workspace, name, created } = untrack(() => sandbox);
+    const k = `${workspace}/${name}`;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
+      let policy: DashboardPolicy | undefined;
+      let error: string;
+      try {
+        policy = await Dashboard.SandboxPolicy(workspace, name);
+        error = policy.error;
+      } catch (err) {
+        error = `Reading the policy failed: ${err}.`;
+      }
+      // A later read has started meanwhile, or the details are hidden or
+      // gone.
+      if (stopped) return;
+      if (error) policy = policies[k]?.created === created ? policies[k].policy : undefined;
+      policies[k] = { created, policy, error };
+      timer = setTimeout(load, policyEvery);
     };
-    Dashboard.SandboxPolicy(workspace, name).then(done, (err) =>
-      done({
-        error: `Reading the policy failed: ${err}.`,
-        global: false,
-        version: 0,
-        pending: false,
-        lastChange: "",
-        cedar: false,
-        readOnly: null,
-        readWrite: null,
-        rules: null,
-      }),
-    );
+    void load();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   });
-  const policy = $derived(policies[key]?.policy);
+  const lastRead = $derived(policies[key]?.created === sandbox.created ? policies[key] : undefined);
+  const policy = $derived(lastRead?.policy);
   // Only for the version the Overview names: not for a pending or a
-  // global policy.
+  // global policy, nor for an older one kept after a failed read.
   const ruleCount = $derived(
-    policy && !policy.error && !policy.cedar && !policy.pending && !policy.global
+    policy && policy.version === sandbox.policyVersion && !policy.cedar && !policy.pending && !policy.global
       ? (policy.rules ?? []).length
       : undefined,
   );
@@ -327,7 +338,7 @@
     <Logs workspace={sandbox.workspace} name={sandbox.name} {paused} />
   {/key}
 {:else if tab === "policy"}
-  <Policy {sandbox} {policy} />
+  <Policy {sandbox} {policy} error={lastRead?.error ?? ""} />
 {:else}
   <Overview
     {sandbox}
