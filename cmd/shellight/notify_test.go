@@ -222,16 +222,24 @@ func TestClickTarget(t *testing.T) {
 		t.Fatalf("notices = %+v, want one", ns)
 	}
 	want := Selection{Workspace: "team", Name: "fwtest", Tab: tabProposals}
-	if got, ok := clickTarget(ns[0].data()); !ok || got != want {
+	if got, ok := clickTarget(ns[0].data(), "gw"); !ok || got != want {
 		t.Errorf("clickTarget = %v, %v; want %v, true", got, ok, want)
+	}
+	// A sandbox of the same name on another gateway is not selected.
+	if got, ok := clickTarget(ns[0].data(), "other"); ok {
+		t.Errorf("clickTarget on another gateway = %v, true; want ok false", got)
 	}
 	// Notifications from builds before the tab open Overview.
 	want.Tab = tabOverview
-	if got, ok := clickTarget(map[string]any{"workspace": "team", "name": "fwtest"}); !ok || got != want {
+	if got, ok := clickTarget(map[string]any{"workspace": "team", "name": "fwtest", "gateway": "gw"}, "gw"); !ok || got != want {
 		t.Errorf("clickTarget without tab = %v, %v; want %v, true", got, ok, want)
 	}
+	// Notifications from builds before the gateway may be of another one.
+	if got, ok := clickTarget(map[string]any{"workspace": "team", "name": "fwtest", "tab": tabProposals}, "gw"); ok {
+		t.Errorf("clickTarget without gateway = %v, true; want ok false", got)
+	}
 	// Notifications from builds before data carry no user info.
-	if got, ok := clickTarget(nil); ok {
+	if got, ok := clickTarget(nil, "gw"); ok {
 		t.Errorf("clickTarget(nil) = %v, true; want ok false", got)
 	}
 }
@@ -361,15 +369,15 @@ func TestSandboxEventNotification(t *testing.T) {
 		{"failed with reason",
 			sandboxEvent{Workspace: "team", Sandbox: "scraper", Gateway: "openshell", Reason: "image pull failed: ghcr.io/example/scraper:latest", ExitCode: &code},
 			notification{ID: "failed-openshell/team/scraper", Title: "scraper failed", Body: "image pull failed: ghcr.io/example/scraper:latest",
-				Data: map[string]any{"workspace": "team", "name": "scraper", "tab": tabOverview}}},
+				Data: map[string]any{"workspace": "team", "name": "scraper", "gateway": "openshell", "tab": tabOverview}}},
 		{"failed with exit code only",
 			sandboxEvent{Workspace: "team", Sandbox: "scraper", Gateway: "openshell", ExitCode: &code},
 			notification{ID: "failed-openshell/team/scraper", Title: "scraper failed", Body: "Its main process exited with code 137",
-				Data: map[string]any{"workspace": "team", "name": "scraper", "tab": tabOverview}}},
+				Data: map[string]any{"workspace": "team", "name": "scraper", "gateway": "openshell", "tab": tabOverview}}},
 		{"failed without reason",
 			sandboxEvent{Workspace: "team", Sandbox: "scraper", Gateway: "openshell"},
 			notification{ID: "failed-openshell/team/scraper", Title: "scraper failed", Body: "Click to see it in shellight",
-				Data: map[string]any{"workspace": "team", "name": "scraper", "tab": tabOverview}}},
+				Data: map[string]any{"workspace": "team", "name": "scraper", "gateway": "openshell", "tab": tabOverview}}},
 		{"gone",
 			sandboxEvent{Workspace: "team", Sandbox: "old-test", Gone: true, Gateway: "openshell"},
 			notification{ID: "gone-openshell/team/old-test", Title: "old-test is gone", Body: "It no longer exists on gateway openshell"}},
@@ -394,10 +402,10 @@ func TestSandboxClickTarget(t *testing.T) {
 		t.Fatalf("events = %+v, want two", es)
 	}
 	want := Selection{Workspace: "team", Name: "a", Tab: tabOverview}
-	if got, ok := clickTarget(es[0].notification().Data); !ok || got != want {
+	if got, ok := clickTarget(es[0].notification().Data, "gw"); !ok || got != want {
 		t.Errorf("failed: clickTarget = %v, %v; want %v, true", got, ok, want)
 	}
-	if got, ok := clickTarget(es[1].notification().Data); ok {
+	if got, ok := clickTarget(es[1].notification().Data, "gw"); ok {
 		t.Errorf("gone: clickTarget = %v, true; want ok false", got)
 	}
 }

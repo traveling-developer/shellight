@@ -122,7 +122,7 @@ func main() {
 		application.InvokeSync(func() { render(last) })
 	})
 
-	notes.start(func(sel Selection, ok bool) {
+	notes.start(dash.shownGateway, func(sel Selection, ok bool) {
 		if ok {
 			dash.openAt(sel)
 		} else {

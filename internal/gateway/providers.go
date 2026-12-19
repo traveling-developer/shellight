@@ -238,16 +238,21 @@ func listCredentialKeys(ctx context.Context, gateway string) (map[providerKey][]
 		var page struct {
 			Next      string `json:"next_page_token"`
 			Providers []struct {
-				Name      string   `json:"name"`
-				Workspace string   `json:"workspace"`
-				Keys      []string `json:"credential_keys"`
+				Name      string `json:"name"`
+				Workspace string `json:"workspace"`
+				// A pointer, so a CLI that leaves the field out does not
+				// pass for a provider without credentials.
+				Keys *[]string `json:"credential_keys"`
 			} `json:"providers"`
 		}
 		if err := json.Unmarshal(out, &page); err != nil {
 			return nil, fmt.Errorf("openshell provider list: %w", err)
 		}
 		for _, p := range page.Providers {
-			keys[providerKey{p.Workspace, p.Name}] = p.Keys
+			if p.Keys == nil {
+				return nil, errors.New("openshell provider list: no credential_keys")
+			}
+			keys[providerKey{p.Workspace, p.Name}] = *p.Keys
 		}
 		if page.Next == "" {
 			return keys, nil

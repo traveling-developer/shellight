@@ -307,7 +307,7 @@ func TestFollowLogsRetriesConfig(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*logRetry+time.Second)
 		defer cancel()
 		n := 0
-		FollowLogs(ctx, "default", "web", "", func(b LogBatch) {
+		FollowLogs(ctx, "gw", "http://127.0.0.1:1", "default", "web", "", func(b LogBatch) {
 			if b.Err == nil {
 				t.Errorf("batch = %+v, want an error", b)
 			}
@@ -316,6 +316,21 @@ func TestFollowLogsRetriesConfig(t *testing.T) {
 		if n != 3 {
 			t.Errorf("%d tries, want 3", n)
 		}
+	})
+}
+
+// Another gateway active than the one shown is not followed: its sandbox of
+// the same name is another one, and the cursor is not its own.
+func TestFollowLogsSwitched(t *testing.T) {
+	writeConfig(t, `{"gateway_endpoint":"http://127.0.0.1:1"}`)
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), logRetry/2)
+		defer cancel()
+		FollowLogs(ctx, "other", "http://127.0.0.1:1", "default", "web", "", func(b LogBatch) {
+			if !errors.Is(b.Err, ErrSwitched) {
+				t.Errorf("batch = %+v, want ErrSwitched", b)
+			}
+		})
 	})
 }
 
@@ -331,7 +346,7 @@ func TestLiveLogs(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		n, denied, cursor := 0, 0, ""
-		FollowLogs(ctx, sb.Workspace, sb.Name, "", func(b LogBatch) {
+		FollowLogs(ctx, s.Name, s.Endpoint, sb.Workspace, sb.Name, "", func(b LogBatch) {
 			if b.Err != nil {
 				t.Error(b.Err)
 			}
@@ -359,7 +374,7 @@ func TestLiveLogs(t *testing.T) {
 		ctx, cancel = context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		again, notices, answered := 0, 0, false
-		FollowLogs(ctx, sb.Workspace, sb.Name, cursor, func(b LogBatch) {
+		FollowLogs(ctx, s.Name, s.Endpoint, sb.Workspace, sb.Name, cursor, func(b LogBatch) {
 			if b.Err != nil {
 				t.Error(b.Err)
 			}

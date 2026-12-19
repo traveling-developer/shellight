@@ -9,8 +9,23 @@ export type Lifecycle = "Stop" | "Start" | "Restart";
 
 type SandboxKey = Pick<DashboardSandbox, "workspace" | "name">;
 
-// keyOf is the key of a sandbox in the records below: workspace/name.
-export const keyOf = (sb: SandboxKey) => `${sb.workspace}/${sb.name}`;
+// The gateway shown, name and endpoint as in Poll: the records below belong
+// to a gateway, also for sandboxes of the same workspace and name.
+let gateway = $state("");
+
+// keyOf is the key of a sandbox of the gateway shown in the records below:
+// the gateway, then workspace/name.
+export const keyOf = (sb: SandboxKey) => `${gateway} ${sb.workspace}/${sb.name}`;
+
+// ofShown says that key k belongs to the gateway shown.
+const ofShown = (k: string) => k.startsWith(`${gateway} `);
+
+// lifecycleGateway sets the gateway shown, e.g. on a switch. The records of
+// the other gateway stay, for a switch back: an action running there is
+// busy again then, and its outcome shows.
+export function lifecycleGateway(gw: string) {
+  gateway = gw;
+}
 
 // Per sandbox the lifecycle action that runs. A restart runs until the
 // sandbox has stopped and its start is accepted. The action stays
@@ -43,7 +58,8 @@ const calls = {
 
 // lifecycle runs action on sb; round is the poll round shown. Busy until a
 // poll round after the call shows the new phase; after a failed call the
-// buttons come back at once.
+// buttons come back at once. The result stays with the gateway of the
+// click, also after a switch.
 export async function lifecycle(action: Lifecycle, sb: SandboxKey, round: number) {
   const { workspace, name } = sb;
   const k = keyOf(sb);
@@ -68,14 +84,16 @@ export async function lifecycle(action: Lifecycle, sb: SandboxKey, round: number
 // sandboxes, has answered, and the failures of sandboxes that have changed
 // phase (but for a failed restart), are gone or were created anew: the text
 // is about the sandbox as it was. A round without sandboxes, e.g. of an
-// unreachable gateway, says nothing about them and keeps the failures.
+// unreachable gateway, says nothing about them and keeps the failures. The
+// records of other gateways stay as they are.
 export function settleLifecycle(sandboxes: DashboardSandbox[], round: number) {
   for (const [k, busy] of Object.entries(lifecycleBusy)) {
-    if (busy.round !== undefined && round > busy.round) delete lifecycleBusy[k];
+    if (ofShown(k) && busy.round !== undefined && round > busy.round) delete lifecycleBusy[k];
   }
   if (sandboxes.length === 0) return;
   const shown = new Map(sandboxes.map((sb) => [keyOf(sb), sb]));
   for (const [k, failed] of Object.entries(lifecycleFailed)) {
+    if (!ofShown(k)) continue;
     const sb = shown.get(k);
     const seen = sb && seenAs(sb, failed.anyPhase);
     if (failed.seen === undefined) {

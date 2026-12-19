@@ -72,15 +72,18 @@ type LogBatch struct {
 // do that, a notice marks the gap. When the endpoint or the mTLS files of
 // the gateway change, it goes on with a new client: the SDK would retry
 // the old ones forever without a word. It does not follow a switch to
-// another gateway; the dashboard ends the stream then.
+// another gateway; the dashboard ends the stream then. Until it does, it
+// connects only while the active gateway is gw at endpoint, as a poll round
+// showed it; else it passes ErrSwitched and tries again, so the lines and
+// cursor of another gateway's sandbox of the same name never show.
 //
 // Unlike openshell term it does not read the history with GetSandboxLogs
 // first: the stream sends the buffered lines itself, so none is lost or
 // doubled between the two. openshell term does not notice a changed
 // endpoint or mTLS files at all.
-func FollowLogs(ctx context.Context, workspace, name, cursor string, emit func(LogBatch)) {
+func FollowLogs(ctx context.Context, gw, endpoint, workspace, name, cursor string, emit func(LogBatch)) {
 	for {
-		sdk, gw, key, err := connectActive()
+		sdk, key, err := connectShown(gw, endpoint)
 		if err != nil {
 			// E.g. read while the CLI was writing the config.
 			emit(LogBatch{Err: err})
@@ -102,20 +105,23 @@ func FollowLogs(ctx context.Context, workspace, name, cursor string, emit func(L
 	}
 }
 
-// connectActive returns a client of the active gateway, as connect does,
-// with the gateway's name and its clientKey.
-func connectActive() (sdk v1.ClientInterface, name, key string, err error) {
+// connectShown returns a client of the active gateway, as connect does,
+// and its clientKey; ErrSwitched if that is not gw at endpoint.
+func connectShown(gw, endpoint string) (sdk v1.ClientInterface, key string, err error) {
 	cfg, err := loadConfig()
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", err
+	}
+	if cfg.Name != gw || cfg.Endpoint != endpoint {
+		return nil, "", ErrSwitched
 	}
 	// The key first: if the files change before connect reads them, the
 	// next check restarts once for nothing, but misses no change.
 	if key, err = clientKey(cfg); err != nil {
-		return nil, "", "", err
+		return nil, "", err
 	}
 	sdk, err = connect(cfg)
-	return sdk, cfg.Name, key, err
+	return sdk, key, err
 }
 
 // activeKey returns the name of the active gateway and its clientKey.

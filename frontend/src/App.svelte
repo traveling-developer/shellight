@@ -11,7 +11,7 @@
     type Selection,
   } from "../bindings/github.com/traveling-developer/shellight/cmd/shellight/index.js";
   import GatewayDetails from "./GatewayDetails.svelte";
-  import { settleLifecycle } from "./lifecycle.svelte";
+  import { lifecycleGateway, settleLifecycle } from "./lifecycle.svelte";
   import { forwardKey } from "./Overview.svelte";
   import { forgetProposals, pendingProposals } from "./Proposals.svelte";
   import SandboxDetails, { isTab, type Tab } from "./SandboxDetails.svelte";
@@ -101,7 +101,8 @@
   // apply shows s. The selection is kept while its sandbox is missing, so a
   // sandbox that is gone shows no details, and one that comes back (e.g.
   // after a gateway outage) is selected again. A switch to another gateway
-  // (name or endpoint, as in Poll) selects as at the start.
+  // (name or endpoint, as in Poll) selects as at the start; the lifecycle
+  // actions and failures follow the gateway shown.
   function apply(s: DashboardStatus) {
     status = s;
     // The name is empty while the config cannot be read: that is no switch.
@@ -114,7 +115,10 @@
       selected = null;
       selectedWorkspace = null;
     }
-    if (gw !== null) shownGateway = gw;
+    if (gw !== null) {
+      shownGateway = gw;
+      lifecycleGateway(gw);
+    }
     if (!s.problem) good = s;
     if (!autoSelected && sandboxes.length > 0) {
       autoSelected = true;

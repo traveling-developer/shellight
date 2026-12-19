@@ -39,6 +39,7 @@ type proposalTracker struct {
 type notice struct {
 	Workspace string
 	Sandbox   string
+	Gateway   string // the name of the gateway of the sandbox
 	Proposals []gateway.PolicyProposal
 }
 
@@ -87,7 +88,7 @@ func (t *proposalTracker) update(s gateway.Status) []notice {
 		}
 		seen[key] = now
 		if len(fresh) > 0 {
-			notices = append(notices, notice{Workspace: sb.Workspace, Sandbox: sb.Name, Proposals: fresh})
+			notices = append(notices, notice{Workspace: sb.Workspace, Sandbox: sb.Name, Gateway: s.Name, Proposals: fresh})
 		}
 	}
 	t.gateway, t.seen, t.unread = refOf(s), seen, unread
@@ -149,10 +150,10 @@ func host(hostPort string) string {
 	return portSuffix.ReplaceAllString(hostPort, "$1")
 }
 
-// data is what a notification carries for the click: the sandbox and the
-// tab to open it on.
+// data is what a notification carries for the click: the sandbox, its
+// gateway and the tab to open it on.
 func (n notice) data() map[string]any {
-	return map[string]any{"workspace": n.Workspace, "name": n.Sandbox, "tab": tabProposals}
+	return map[string]any{"workspace": n.Workspace, "name": n.Sandbox, "gateway": n.Gateway, "tab": tabProposals}
 }
 
 // notification is the macOS notification of n.
@@ -261,7 +262,7 @@ func (e sandboxEvent) notification() notification {
 		n.ID = "gone-" + key
 	} else {
 		n.ID = "failed-" + key
-		n.Data = map[string]any{"workspace": e.Workspace, "name": e.Sandbox, "tab": tabOverview}
+		n.Data = map[string]any{"workspace": e.Workspace, "name": e.Sandbox, "gateway": e.Gateway, "tab": tabOverview}
 	}
 	return n
 }
@@ -276,9 +277,15 @@ type notification struct {
 // clickTarget returns the sandbox and tab a click on a notification is
 // for, from what data put into it; ok is false if it names no sandbox, as
 // with notifications from builds before data existed. Without a tab, as
-// from builds before the tab existed, it is Overview.
-func clickTarget(userInfo map[string]any) (sel Selection, ok bool) {
+// from builds before the tab existed, it is Overview. shown is the name of
+// the gateway shown: ok is also false for a sandbox of another gateway, or
+// of an unknown one, as from builds before the gateway was put in, so a
+// click does not select a sandbox of the same name on the gateway shown.
+func clickTarget(userInfo map[string]any, shown string) (sel Selection, ok bool) {
 	name, ok := userInfo["name"].(string)
+	if gw, _ := userInfo["gateway"].(string); gw == "" || gw != shown {
+		ok = false
+	}
 	ws, _ := userInfo["workspace"].(string)
 	tab, _ := userInfo["tab"].(string)
 	if tab == "" {
@@ -301,10 +308,10 @@ type notifier struct {
 // launch finishes. From then on a click on a notification, also on one from
 // an earlier run in Notification Center, calls open with its sandbox and
 // tab in its own goroutine, or with ok false if it names no sandbox, as one
-// about a gone sandbox;
+// about a gone sandbox, or one of another gateway than shown() names;
 // one that carries data but names no sandbox is logged. Starting asks for
 // no permission.
-func (n *notifier) start(open func(sel Selection, ok bool)) {
+func (n *notifier) start(shown func() string, open func(sel Selection, ok bool)) {
 	svc := notifications.New()
 	if err := svc.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
 		log.Printf("notifications: %v", err)
@@ -315,8 +322,8 @@ func (n *notifier) start(open func(sel Selection, ok bool)) {
 		case r.Error != nil:
 			log.Printf("notifications: %v", r.Error)
 		case r.Response.ActionIdentifier == notifications.DefaultActionIdentifier:
-			sel, ok := clickTarget(r.Response.UserInfo)
-			if !ok && len(r.Response.UserInfo) > 0 {
+			sel, ok := clickTarget(r.Response.UserInfo, shown())
+			if _, named := r.Response.UserInfo["name"]; !named && len(r.Response.UserInfo) > 0 {
 				log.Print("notifications: clicked notification names no sandbox")
 			}
 			// macOS calls this on the main thread. Opening the dashboard

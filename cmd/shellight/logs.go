@@ -60,7 +60,7 @@ func (d *Dashboard) FollowLogs(workspace, name, stream, cursor string) {
 	d.stopLogs()
 	ctx, cancel := context.WithCancel(context.Background())
 	d.logs = logStream{id: stream, stop: cancel}
-	go gateway.FollowLogs(ctx, workspace, name, cursor, func(b gateway.LogBatch) {
+	go gateway.FollowLogs(ctx, d.status.Gateway.Name, d.status.Endpoint, workspace, name, cursor, func(b gateway.LogBatch) {
 		if ctx.Err() == nil {
 			d.app.Event.Emit(logsEvent, dashboardLogs(stream, b))
 		}

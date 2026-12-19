@@ -302,6 +302,22 @@ func TestGatewayType(t *testing.T) {
 	})
 }
 
+func TestCheckActive(t *testing.T) {
+	writeConfig(t, `{"gateway_endpoint":"http://127.0.0.1:1"}`)
+	if err := CheckActive("gw", "http://127.0.0.1:1"); err != nil {
+		t.Errorf("CheckActive of the active gateway = %v", err)
+	}
+	for _, other := range [][2]string{{"other", "http://127.0.0.1:1"}, {"gw", "http://127.0.0.1:2"}, {"", ""}} {
+		if err := CheckActive(other[0], other[1]); !errors.Is(err, ErrSwitched) {
+			t.Errorf("CheckActive(%q, %q) = %v, want ErrSwitched", other[0], other[1], err)
+		}
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := CheckActive("gw", "http://127.0.0.1:1"); err == nil || errors.Is(err, ErrSwitched) {
+		t.Errorf("CheckActive without a config = %v, want the config error", err)
+	}
+}
+
 func TestPollErrors(t *testing.T) {
 	t.Run("no CLI config", func(t *testing.T) {
 		t.Setenv("XDG_CONFIG_HOME", t.TempDir())

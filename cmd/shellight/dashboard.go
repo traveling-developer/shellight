@@ -484,7 +484,7 @@ func (d *Dashboard) update(s DashboardStatus) {
 // the sandbox workspace/name with the review token the dashboard got with it. It
 // returns why that failed, or "" on success.
 func (d *Dashboard) ApproveProposal(workspace, name, id, reviewToken string) string {
-	err := gateway.Approve(context.Background(), workspace, name, id, reviewToken)
+	err := d.onShown(func() error { return gateway.Approve(context.Background(), workspace, name, id, reviewToken) })
 	d.refresh()
 	return actionError("Approve", err)
 }
@@ -493,7 +493,7 @@ func (d *Dashboard) ApproveProposal(workspace, name, id, reviewToken string) str
 // workspace/name with a note to the agent, which may be empty. It returns
 // why that failed, or "" on success.
 func (d *Dashboard) RejectProposal(workspace, name, id, note string) string {
-	err := gateway.Reject(context.Background(), workspace, name, id, note)
+	err := d.onShown(func() error { return gateway.Reject(context.Background(), workspace, name, id, note) })
 	d.refresh()
 	return actionError("Reject", err)
 }
@@ -502,7 +502,7 @@ func (d *Dashboard) RejectProposal(workspace, name, id, note string) string {
 // workspace/name: the gateway rejects it and takes its rule out of the
 // sandbox's policy. It returns why that failed, or "" on success.
 func (d *Dashboard) RevokeProposal(workspace, name, id string) string {
-	err := gateway.Revoke(context.Background(), workspace, name, id)
+	err := d.onShown(func() error { return gateway.Revoke(context.Background(), workspace, name, id) })
 	d.refresh()
 	return actionError("Revoke", err)
 }
@@ -561,7 +561,11 @@ func (d *Dashboard) SandboxPolicy(workspace, name string) DashboardPolicy {
 			}
 		}
 	}
-	p, err := gateway.ReadPolicy(context.Background(), of)
+	var p gateway.Policy
+	err := d.onShown(func() (err error) {
+		p, err = gateway.ReadPolicy(context.Background(), of)
+		return err
+	})
 	if err != nil {
 		return DashboardPolicy{Error: fmt.Sprintf("Reading the policy failed: %s.", errorCause(err))}
 	}
@@ -635,19 +639,21 @@ func (d *Dashboard) result(failure string) ActionResult {
 // StopForward stops the running port forward of port to the sandbox
 // workspace/name. The command line is never logged.
 func (d *Dashboard) StopForward(workspace, name string, port int) ActionResult {
-	return d.actionResult("Stop", gateway.StopForward(context.Background(), workspace, name, port))
+	return d.actionResult("Stop", d.onShown(func() error {
+		return gateway.StopForward(context.Background(), workspace, name, port)
+	}))
 }
 
 // StopSandbox stops the sandbox workspace/name, and then its port
 // forwards. It does not wait for phase Stopped.
 func (d *Dashboard) StopSandbox(workspace, name string) ActionResult {
-	return d.actionResult("Stop", gateway.StopSandbox(context.Background(), workspace, name))
+	return d.actionResult("Stop", d.onShown(func() error { return gateway.StopSandbox(context.Background(), workspace, name) }))
 }
 
 // StartSandbox starts the sandbox workspace/name. It does not wait for
 // phase Ready.
 func (d *Dashboard) StartSandbox(workspace, name string) ActionResult {
-	return d.actionResult("Start", gateway.StartSandbox(context.Background(), workspace, name))
+	return d.actionResult("Start", d.onShown(func() error { return gateway.StartSandbox(context.Background(), workspace, name) }))
 }
 
 // RestartSandbox stops the sandbox workspace/name, waits until it has
@@ -657,7 +663,9 @@ func (d *Dashboard) StartSandbox(workspace, name string) ActionResult {
 // quits between the stop and the start, the sandbox stays Stopped. It
 // does not wait for phase Ready.
 func (d *Dashboard) RestartSandbox(workspace, name string) ActionResult {
-	return d.result(restartError(gateway.RestartSandbox(context.Background(), workspace, name, d.refresh)))
+	return d.result(restartError(d.onShown(func() error {
+		return gateway.RestartSandbox(context.Background(), workspace, name, d.refresh)
+	})))
 }
 
 // restartError is the text a failed restart shows in the dashboard, or ""
@@ -686,14 +694,45 @@ func (d *Dashboard) ShellProblem() string {
 // workspace/name of the active gateway. It returns why that failed, or ""
 // on success. The command line is never logged.
 func (d *Dashboard) OpenShell(workspace, name string) string {
-	command, err := gateway.ShellCommand(workspace, name)
-	if err == nil {
-		err = terminal.OpenGhostty(context.Background(), command)
-	}
+	err := d.onShown(func() error {
+		command, err := gateway.ShellCommand(workspace, name)
+		if err == nil {
+			err = terminal.OpenGhostty(context.Background(), command)
+		}
+		return err
+	})
 	if err != nil {
 		return fmt.Sprintf("Open shell failed: %v.", err)
 	}
 	return ""
+}
+
+// shownGateway returns the name of the gateway of the status shown. Before
+// the first poll round, as when a click on a notification launches the app,
+// it is the active gateway, which that round shows; empty if the CLI config
+// cannot be read.
+func (d *Dashboard) shownGateway() string {
+	d.mu.Lock()
+	name := d.status.Gateway.Name
+	d.mu.Unlock()
+	if name == "" {
+		name = gateway.ActiveName()
+	}
+	return name
+}
+
+// onShown runs do, an action on a sandbox shown, if the active gateway is
+// still the one of the status shown (name and endpoint, as in Poll); else
+// it returns gateway.ErrSwitched: the action would go to another gateway,
+// maybe to a sandbox of the same name there.
+func (d *Dashboard) onShown(do func() error) error {
+	d.mu.Lock()
+	name, endpoint := d.status.Gateway.Name, d.status.Endpoint
+	d.mu.Unlock()
+	if err := gateway.CheckActive(name, endpoint); err != nil {
+		return err
+	}
+	return do()
 }
 
 // refresh asks for a poll round at once, so the dashboard shows the result

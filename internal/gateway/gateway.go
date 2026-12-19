@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -248,6 +249,35 @@ func loadConfig() (*sdkgw.Config, error) {
 		return nil, fmt.Errorf("gateway config: %w", err)
 	}
 	return cfg, nil
+}
+
+// ErrSwitched says that the active gateway is not the one shown: an action
+// on a sandbox shown would go to another gateway, maybe to a sandbox of the
+// same name there.
+var ErrSwitched = errors.New("the active gateway has changed; wait until shellight shows it")
+
+// CheckActive returns ErrSwitched if the active gateway in the CLI config is
+// not name at endpoint, as a poll round showed it. An action that follows
+// reads the config again, so a switch in between still slips through.
+func CheckActive(name, endpoint string) error {
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	if cfg.Name != name || cfg.Endpoint != endpoint {
+		return ErrSwitched
+	}
+	return nil
+}
+
+// ActiveName returns the name of the active gateway in the CLI config, or
+// "" if the config cannot be read.
+func ActiveName() string {
+	cfg, err := loadConfig()
+	if err != nil {
+		return ""
+	}
+	return cfg.Name
 }
 
 // gatewayType reads from metadata.json in the gateway's config directory dir

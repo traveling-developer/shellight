@@ -125,6 +125,19 @@ func TestFetchProvidersWithoutCLI(t *testing.T) {
 	}
 }
 
+func TestFetchProvidersWithoutCredentialKeys(t *testing.T) {
+	f := fake.NewClient()
+	f.AddProvider("team", &types.Provider{Name: "p", Workspace: "team", Type: "t"})
+	fakeCLI(t, providerListArgs, `{"providers":[{"name":"p","workspace":"team"}]}`, "", 0)
+	got, err := fetchProviders(context.Background(), profileClient{ClientInterface: f}, "gw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !strings.Contains(got[0].KeysErr, "no credential_keys") {
+		t.Errorf("fetchProviders = %+v, want the provider with the missing field in KeysErr", got)
+	}
+}
+
 // slowClient is a profileClient whose provider and profile lists take delay.
 type slowClient struct {
 	profileClient
