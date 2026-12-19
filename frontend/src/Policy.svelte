@@ -14,14 +14,7 @@
     error,
   }: { sandbox: DashboardSandbox; policy: DashboardPolicy | undefined; error: string } = $props();
 
-  // The rules shown before "+ N more rules" expands the list.
-  const firstRules = 4;
-
-  // Expanded for the sandbox (workspace/name) it was clicked for.
-  let expandedFor = $state("");
-  const key = $derived(`${sandbox.workspace}/${sandbox.name}`);
   const rules = $derived(policy?.rules ?? []);
-  const shown = $derived(expandedFor === key ? rules : rules.slice(0, firstRules));
 
   let now = $state(Date.now());
   $effect(() => {
@@ -92,7 +85,7 @@
         <p class="muted">No network rules.</p>
       {:else}
         <div class="rules">
-          {#each shown as r (r.name)}
+          {#each rules as r (r.name)}
             {@const o = origin(r)}
             <section class="box rule">
               <div class="rule-head">
@@ -119,11 +112,6 @@
             </section>
           {/each}
         </div>
-        {#if rules.length > shown.length}
-          <button class="more" onclick={() => (expandedFor = key)}>
-            + {rules.length - shown.length} more {rules.length - shown.length === 1 ? "rule" : "rules"}
-          </button>
-        {/if}
       {/if}
     {/if}
   </div>
@@ -290,18 +278,5 @@
 
   .binaries .mono {
     color: var(--text);
-  }
-
-  .more {
-    align-self: flex-start;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--link);
-    font: inherit;
-  }
-
-  .more:hover {
-    color: var(--link-hover);
   }
 </style>
