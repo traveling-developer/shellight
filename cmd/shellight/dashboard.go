@@ -61,11 +61,13 @@ type Selection struct {
 
 // DashboardStatus is what the dashboard shows of a poll round.
 type DashboardStatus struct {
-	Gateway  DashboardGateway `json:"gateway"`
-	Problem  string           `json:"problem"`  // what is wrong with the gateway, else empty
-	Hint     string           `json:"hint"`     // what the user can do about Problem
-	Endpoint string           `json:"endpoint"` // of the gateway with Problem, if known
-	Detail   string           `json:"detail"`   // the error behind Problem
+	Gateway DashboardGateway `json:"gateway"`
+	Problem string           `json:"problem"` // what is wrong with the gateway, else empty
+	Hint    string           `json:"hint"`    // what the user can do about Problem
+	// Endpoint is that of the active gateway, empty if not known. Name and
+	// Endpoint tell gateways apart, as in Poll.
+	Endpoint string `json:"endpoint"`
+	Detail   string `json:"detail"` // the error behind Problem
 	// Round is the number of the poll round shown; 0 before the first.
 	Round uint64 `json:"round"`
 	// VersionHint is the banner about an untested gateway version, else empty.
@@ -245,6 +247,7 @@ func dashboardStatus(s *gateway.Status, now time.Time) DashboardStatus {
 		ds.Endpoint, ds.Detail = s.Endpoint, s.Err.Error()
 		return ds
 	}
+	ds.Endpoint = s.Endpoint
 	ds.Gateway = DashboardGateway{
 		Name:        s.Name,
 		Health:      cmp.Or(s.Info.Health, string(v1.ServiceStatusUnknown)),

@@ -93,14 +93,29 @@
     gatewaySelected = true;
   }
 
+  // The gateway of the last status that named one, as name and endpoint;
+  // the selection belongs to it. A sandbox clicked in the menu belongs to
+  // it too: Go sends the status of a round before the menu shows it.
+  let shownGateway: string | null = null;
+
   // apply shows s. The selection is kept while its sandbox is missing, so a
   // sandbox that is gone shows no details, and one that comes back (e.g.
-  // after a gateway outage) is selected again.
+  // after a gateway outage) is selected again. A switch to another gateway
+  // (name or endpoint, as in Poll) selects as at the start.
   function apply(s: DashboardStatus) {
     status = s;
     // The name is empty while the config cannot be read: that is no switch.
+    const gw = s.gateway.name ? `${s.gateway.name} ${s.endpoint}` : null;
+    if (gw !== null && shownGateway !== null && gw !== shownGateway) {
+      good = null;
+      // The gateway view stays: it always shows the active gateway.
+      autoSelected = gatewaySelected;
+      tab = "overview";
+      selected = null;
+      selectedWorkspace = null;
+    }
+    if (gw !== null) shownGateway = gw;
     if (!s.problem) good = s;
-    else if (s.gateway.name && s.gateway.name !== good?.gateway.name) good = null;
     if (!autoSelected && sandboxes.length > 0) {
       autoSelected = true;
       select(sandboxes[0]);

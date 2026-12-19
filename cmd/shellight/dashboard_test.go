@@ -91,8 +91,8 @@ func TestDashboardStatus(t *testing.T) {
 		{"not configured", &gateway.Status{Err: errors.New("gateway config: no active gateway")},
 			DashboardStatus{Problem: "Gateway: not configured", Hint: "Set one up with the openshell CLI",
 				Detail: "gateway config: no active gateway", Workspaces: []DashboardWorkspace{}}},
-		{"no sandboxes", &gateway.Status{Name: "gw", AuthMode: "mtls", Info: gateway.Info{Version: "0.1.8", Health: "Healthy", Drivers: []string{"podman"}}},
-			DashboardStatus{Gateway: gw, Workspaces: []DashboardWorkspace{}}},
+		{"no sandboxes", &gateway.Status{Name: "gw", Endpoint: "https://127.0.0.1:17690", AuthMode: "mtls", Info: gateway.Info{Version: "0.1.8", Health: "Healthy", Drivers: []string{"podman"}}},
+			DashboardStatus{Gateway: gw, Endpoint: "https://127.0.0.1:17690", Workspaces: []DashboardWorkspace{}}},
 		{"providers", &withProviders, DashboardStatus{
 			Gateway: gw,
 			Workspaces: []DashboardWorkspace{ // also those with providers only
