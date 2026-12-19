@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import { keyOf, lifecycle, lifecycleBusy, lifecycleFailed } from "./lifecycle.svelte";
+  import { lastRead, recordRead, type PolicyRead } from "./policies";
 
   // The tabs of a sandbox.
   const tabs = ["overview", "proposals", "logs", "policy"] as const;
@@ -16,12 +17,9 @@
   const shellBusy = $state<Record<string, boolean>>({});
   const shellFailed = $state<Record<string, string>>({});
 
-  // The effective policy of each sandbox (workspace/name) as last read,
-  // here so that it outlasts the details, and the created time of the
-  // sandbox it was read for: one created anew does not show the policy of
-  // the one before. error says why the last read failed, or is empty;
-  // policy is then the one read before it, undefined if there is none.
-  const policies = $state<Record<string, { created: string; policy?: DashboardPolicy; error: string }>>({});
+  // The effective policy of each sandbox (keyOf) as last read, here so
+  // that it outlasts the details.
+  const policies = $state<Record<string, PolicyRead>>({});
 
   // How long after an answer the policy is read again, as often as the
   // gateway is polled.
@@ -107,7 +105,8 @@
     void read;
     if (paused) return;
     const { workspace, name, created } = untrack(() => sandbox);
-    const k = `${workspace}/${name}`;
+    // The key the policy is shown by: it names the gateway too.
+    const k = untrack(() => key);
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
@@ -122,8 +121,7 @@
       // A later read has started meanwhile, or the details are hidden or
       // gone.
       if (stopped) return;
-      if (error) policy = policies[k]?.created === created ? policies[k].policy : undefined;
-      policies[k] = { created, policy, error };
+      recordRead(policies, k, created, policy, error);
       timer = setTimeout(load, policyEvery);
     };
     void load();
@@ -132,8 +130,8 @@
       clearTimeout(timer);
     };
   });
-  const lastRead = $derived(policies[key]?.created === sandbox.created ? policies[key] : undefined);
-  const policy = $derived(lastRead?.policy);
+  const shownRead = $derived(lastRead(policies, key, sandbox.created));
+  const policy = $derived(shownRead?.policy);
   // Only for the version the Overview names: not for a pending or a
   // global policy, nor for an older one kept after a failed read.
   const ruleCount = $derived(
@@ -256,7 +254,7 @@
     <Logs workspace={sandbox.workspace} name={sandbox.name} {paused} />
   {/key}
 {:else if tab === "policy"}
-  <Policy {sandbox} {policy} error={lastRead?.error ?? ""} />
+  <Policy {sandbox} {policy} error={shownRead?.error ?? ""} />
 {:else}
   <Overview
     {sandbox}
