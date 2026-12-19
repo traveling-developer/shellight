@@ -3,13 +3,13 @@
 # devcontainer that a release build must not run.
 FROM mcr.microsoft.com/devcontainers/base:trixie AS build
 
-ARG GO_VERSION=1.27.3
-ARG NODE_VERSION=24.22.1
-# Wails v3.0.0 pins exactly this Zig version for darwin cross builds
+ARG GO_VERSION=1.27.5
+ARG NODE_VERSION=26.15.1
+# Wails v3.1.0 pins exactly this Zig version for darwin cross builds
 ARG ZIG_VERSION=0.14.0
 ARG RCODESIGN_VERSION=0.29.0
-ARG WAILS_VERSION=v3.0.0
-ARG TASK_VERSION=v3.54.0
+ARG WAILS_VERSION=v3.1.0
+ARG TASK_VERSION=v3.55.0
 # macOS SDK for the darwin cross build (local builds and releases)
 ARG MACOS_SDK_URL=https://github.com/joseluisq/macosx-sdks/releases/download/14.5/MacOSX14.5.sdk.tar.xz
 ARG MACOS_SDK_SHA256=6e146275d19f027faa2e8354da5e0267513abf013b8f16ad65a231653a2b1c5d
