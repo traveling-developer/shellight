@@ -227,6 +227,9 @@
 
 <style>
   .tiles {
+    /* A flex item of the scrolling .content: overflow: hidden would let it
+       shrink to nothing once the view is taller than the window. */
+    flex: none;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 1px;

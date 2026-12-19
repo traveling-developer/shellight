@@ -60,6 +60,16 @@ tasks:
     cmds:
       - wails3 generate bindings -ts -i -silent -d frontend/bindings ./cmd/shellight
 
+  screenshots:
+    desc: Photograph the dashboard with fake data into docs/screenshots
+    deps: [frontend:deps, frontend:bindings]
+    dir: frontend
+    cmds:
+      # Fetches the browser only if this Playwright version lacks it, e.g.
+      # after an update of Playwright.
+      - npx playwright install --only-shell --no-progress chromium
+      - node screenshots/shoot.mjs
+
   frontend:build:
     desc: Build the dashboard frontend into frontend/dist (embedded in the app)
     deps: [frontend:deps, frontend:bindings]

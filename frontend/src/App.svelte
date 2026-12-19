@@ -514,6 +514,9 @@
   }
 
   .tiles {
+    /* A flex item of the scrolling .content: overflow: hidden would let it
+       shrink to nothing once the view is taller than the window. */
+    flex: none;
     margin: 0;
     border: 1px solid var(--separator);
     border-radius: 10px;

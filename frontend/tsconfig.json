@@ -5,5 +5,5 @@
     "noEmit": true,
     "types": ["vite/client"]
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "bindings/**/*.ts", "vite.config.ts"]
+  "include": ["src/**/*.ts", "src/**/*.svelte", "bindings/**/*.ts", "vite.config.ts", "screenshots/fixtures.ts", "screenshots/runtime-mock.ts"]
 }

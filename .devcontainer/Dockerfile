@@ -93,5 +93,21 @@ RUN go install github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION} \
 WORKDIR /workspaces/shellight
 
 FROM build AS dev
+# For `task screenshots`, which photographs the dashboard with headless
+# Chromium: its system libraries, as Playwright names them, and the fonts of
+# frontend/screenshots/fonts.conf. The browser itself comes from the
+# Playwright in frontend/package.json (postCreateCommand and the task), so
+# it always matches that version; the libraries change rarely, so this
+# version need not follow it.
+ARG PLAYWRIGHT_VERSION=1.66.1
+USER root
+# HOME is still /home/vscode here (see the build stage): point npx's cache at
+# /root so the vscode user's home gets no root-owned files
+RUN export DEBIAN_FRONTEND=noninteractive HOME=/root \
+    && npx -y "playwright@${PLAYWRIGHT_VERSION}" install-deps chromium \
+    && apt-get install -y --no-install-recommends fonts-inter fonts-jetbrains-mono \
+    && rm -rf /var/lib/apt/lists/* /root/.npm
+USER vscode
+
 # Unpinned installer: only in the dev stage, never in a release build
 RUN curl -fsSL https://claude.ai/install.sh | bash

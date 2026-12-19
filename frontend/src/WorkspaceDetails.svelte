@@ -91,9 +91,9 @@
           <tr>
             <th class="w-name">Name</th>
             <th class="w-profile">Profile</th>
-            <th>Credentials</th>
-            <th>Expiry</th>
-            <th>Policy</th>
+            <th class="w-credentials">Credentials</th>
+            <th class="w-expiry">Expiry</th>
+            <th class="w-policy">Policy</th>
             <th class="w-used">Used by</th>
           </tr>
         </thead>
@@ -216,7 +216,9 @@
 
   table {
     width: 100%;
-    min-width: 760px;
+    /* Fits beside the sidebar in the window's default width (900 px); it
+       scrolls sideways only in a narrower window. */
+    min-width: 560px;
     table-layout: fixed;
     border-collapse: collapse;
   }
@@ -230,13 +232,31 @@
     color: var(--text-secondary);
   }
 
-  .w-name,
-  .w-used {
-    width: 18%;
+  /* Every column has its width, so that at the table's narrowest a word
+     like "endpoints" or "required" still fits on its line. Expiry holds
+     only short forms: "never", "in 6 h", "2 d ago". */
+  .w-name {
+    width: 14%;
   }
 
   .w-profile {
+    width: 16%;
+  }
+
+  .w-credentials {
+    width: 17%;
+  }
+
+  .w-expiry {
+    width: 11%;
+  }
+
+  .w-policy {
     width: 20%;
+  }
+
+  .w-used {
+    width: 22%;
   }
 
   td {
