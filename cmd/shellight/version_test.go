@@ -97,3 +97,31 @@ func TestUntestedGatewayShown(t *testing.T) {
 		t.Errorf("unreachable: dashboard hint = %q, want none", got)
 	}
 }
+
+func TestCLINotice(t *testing.T) {
+	const hint = "shellight expects openshell CLI 0.1.12; other versions can cause errors. Please install 0.1.12."
+	tests := []struct {
+		name, cli string
+		err       error
+		sdk       string
+		want      notification
+		ok        bool
+	}{
+		{"same", "0.1.12", nil, "v0.1.12", notification{}, false},
+		{"older patch", "0.1.11", nil, "v0.1.12", notification{ID: "cli-version", Title: "openshell CLI 0.1.11 instead of 0.1.12", Body: hint}, true},
+		{"newer minor", "0.2.0", nil, "v0.1.12", notification{ID: "cli-version", Title: "openshell CLI 0.2.0 instead of 0.1.12", Body: hint}, true},
+		{"dev build", "0.1.12-dev.3+g1a2b", nil, "v0.1.12", notification{ID: "cli-version", Title: "openshell CLI 0.1.12-dev.3+g1a2b instead of 0.1.12", Body: hint}, true},
+		{"not found", "", errors.New("openshell CLI not found on PATH"), "v0.1.12",
+			notification{ID: "cli-version", Title: "openshell CLI version unknown", Body: "openshell CLI not found on PATH. " + hint}, true},
+		{"sdk unknown", "0.1.11", nil, "", notification{}, false},
+		{"sdk devel", "0.1.11", nil, "(devel)", notification{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := cliNotice(tt.cli, tt.err, tt.sdk)
+			if ok != tt.ok || got.ID != tt.want.ID || got.Title != tt.want.Title || got.Body != tt.want.Body || got.Data != nil {
+				t.Errorf("cliNotice = %+v, %v; want %+v, %v", got, ok, tt.want, tt.ok)
+			}
+		})
+	}
+}

@@ -91,6 +91,13 @@ func main() {
 	var sandboxes sandboxTracker
 	var notes notifier
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		// Checked once at start only: a warning, nothing is blocked.
+		go func() {
+			cli, err := gateway.CLIVersion(ctx)
+			if n, ok := cliNotice(cli, err, sdkVersion); ok {
+				notes.send([]notification{n})
+			}
+		}()
 		go gateway.Poll(ctx, dash.kick, &dash.rounds, func(s gateway.Status) {
 			var ns []notification
 			for _, e := range sandboxes.update(s) {

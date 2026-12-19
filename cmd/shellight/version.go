@@ -88,3 +88,24 @@ func releaseName(sdk string) string {
 	}
 	return v
 }
+
+// cliNotice is the notification about the openshell CLI at start: its
+// version cli, or err if reading it failed, differs from the SDK version
+// sdk shellight is built with, patch included, as CLI and SDK are released
+// in lockstep. ok is false if they match or sdk is unknown.
+func cliNotice(cli string, err error, sdk string) (n notification, ok bool) {
+	want := strings.TrimPrefix(sdk, "v")
+	if want == "" || want == "(devel)" {
+		return notification{}, false
+	}
+	hint := fmt.Sprintf("shellight expects openshell CLI %s; other versions can cause errors. Please install %s.", want, want)
+	switch {
+	case err != nil:
+		return notification{ID: "cli-version", Title: "openshell CLI version unknown",
+			Body: err.Error() + ". " + hint}, true
+	case cli != want:
+		return notification{ID: "cli-version", Title: fmt.Sprintf("openshell CLI %s instead of %s", cli, want),
+			Body: hint}, true
+	}
+	return notification{}, false
+}
