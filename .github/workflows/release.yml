@@ -1,0 +1,51 @@
+# Publish a GitHub release for a pushed tag vX.Y.Z on main: build the
+# devcontainer image, run scripts/release.sh in it (checks, ad hoc signed
+# app, zip, notes) and publish the release. See docs/releases/.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check tag
+        id: tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+            { echo "::error::tag $GITHUB_REF_NAME is not vX.Y.Z"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main ||
+            { echo "::error::tag $GITHUB_REF_NAME is not on main"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build devcontainer image
+        # target build: without the dev stage and its unpinned Claude installer
+        run: docker build --target build -t shellight-build -f .devcontainer/Dockerfile .devcontainer
+
+      - name: Build release
+        run: |
+          # the image runs as vscode (uid 1000), the checkout belongs to the runner user
+          chmod -R a+rwX "$GITHUB_WORKSPACE"
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspaces/shellight" \
+            shellight-build scripts/release.sh "${{ steps.tag.outputs.version }}"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          gh release create "v$VERSION" --verify-tag --title "shellight $VERSION" \
+            --notes-file build/release/notes.md \
+            "build/release/shellight-$VERSION-darwin-arm64.zip" \
+            "build/release/shellight-$VERSION-darwin-arm64.zip.sha256"

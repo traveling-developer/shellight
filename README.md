@@ -11,14 +11,30 @@ proposals and react to them, without replacing the `openshell` CLI.
 - **Menu bar:** gateway status, sandboxes with their phase, running port
   forwards.
 - **Dashboard:** a window with the sandboxes grouped by workspace, updated
-  live. Per sandbox: details, port forwards (open, stop), providers, policy proposals to approve or reject, and "Open shell".
-  Workspaces list their providers and credential expiry.
-- **Planned for 0.1.0:** stop, start and restart a sandbox; policy
-  proposals grouped by destination with reject notes and revoke; the
-  sandbox's logs and its read-only policy; gateway details; settings
-  (terminal, glyph colour, start at login); notifications for sandboxes that
-  fail or disappear; gateway restart.
-- **Notifications:** new policy proposals, bundled per sandbox.
+  live. Per sandbox: details, port forwards (open, stop), providers, stop,
+  start and restart, its logs and read-only policy, and "Open shell".
+  Policy proposals are grouped by destination: approve, reject with a note
+  to the agent, revoke. Workspaces list their providers, provider profiles
+  and credential expiry; the gateway has its own details.
+- **Notifications:** new policy proposals, bundled per sandbox, and
+  sandboxes that fail or disappear.
+- **Planned:** start at login, a glyph colour for light menu bars, suspend
+  and resume.
+
+## Install
+
+Download the zip of the latest
+[release](https://github.com/traveling-developer/shellight/releases/latest)
+(macOS 27, Apple silicon), unzip it and move `shellight.app` to
+`/Applications`.
+
+shellight is not notarized by Apple yet, so macOS blocks the first start.
+Open it once, close the warning, then allow it under System Settings →
+Privacy & Security → "Open Anyway". Or run:
+
+```sh
+xattr -d com.apple.quarantine /Applications/shellight.app
+```
 
 ## Requirements
 
@@ -34,6 +50,13 @@ Everything builds inside the devcontainer:
 task check   # go vet, tests and frontend type check
 task app     # build/bin/shellight.app with the frontend, ad hoc signed
 ```
+
+## Release
+
+Write the release notes in `docs/releases/X.Y.Z.md` and bring them to
+`main`, then push the tag `vX.Y.Z` on `main`. The workflow
+`.github/workflows/release.yml` builds in the devcontainer image, runs
+`task check` and publishes the release with the zipped app.
 
 ## Docs
 

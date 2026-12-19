@@ -1,4 +1,7 @@
-FROM mcr.microsoft.com/devcontainers/base:trixie
+# Two stages: build has the toolchain that builds, signs and zips the app
+# (the release workflow stops here); dev adds the tools for working in the
+# devcontainer that a release build must not run.
+FROM mcr.microsoft.com/devcontainers/base:trixie AS build
 
 ARG GO_VERSION=1.27.3
 ARG NODE_VERSION=24.22.1
@@ -7,7 +10,7 @@ ARG ZIG_VERSION=0.14.0
 ARG RCODESIGN_VERSION=0.29.0
 ARG WAILS_VERSION=v3.0.0
 ARG TASK_VERSION=v3.54.0
-# Local darwin builds only; releases are built on a GitHub macOS runner (S7)
+# macOS SDK for the darwin cross build (local builds and releases)
 ARG MACOS_SDK_URL=https://github.com/joseluisq/macosx-sdks/releases/download/14.5/MacOSX14.5.sdk.tar.xz
 ARG MACOS_SDK_SHA256=6e146275d19f027faa2e8354da5e0267513abf013b8f16ad65a231653a2b1c5d
 # OpenShell CLI for the nested test gateway; must match the openshell on the Mac
@@ -86,6 +89,9 @@ RUN mkdir -p /home/vscode/.local/share/containers
 
 RUN go install github.com/wailsapp/wails/v3/cmd/wails3@${WAILS_VERSION} \
     && go install github.com/go-task/task/v3/cmd/task@${TASK_VERSION}
-RUN curl -fsSL https://claude.ai/install.sh | bash
 
 WORKDIR /workspaces/shellight
+
+FROM build AS dev
+# Unpinned installer: only in the dev stage, never in a release build
+RUN curl -fsSL https://claude.ai/install.sh | bash

@@ -1,6 +1,6 @@
 {
   "name": "shellight",
-  "build": { "dockerfile": "Dockerfile" },
+  "build": { "dockerfile": "Dockerfile", "target": "dev" },
   "remoteUser": "vscode",
   // Keep vscode at uid 1000. Otherwise the devcontainer tool may switch it to
   // the host UID (501 on the Mac), and the shellight-containers volume ends
