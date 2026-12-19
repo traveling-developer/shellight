@@ -12,6 +12,8 @@
   --text-secondary: #6b6f66;
   --text-subtitle: #4f5449;
   --selected-bg: #e4f4a8;
+  /* A sidebar entry under the pointer */
+  --hover-bg: #e3e6de;
   --tile-bg: #fafbf8;
   --link: #3e6b00;
   --link-hover: #2a4a00;
@@ -62,6 +64,8 @@
     --text-secondary: #9ea3ad;
     --text-subtitle: #b5bac4;
     --selected-bg: #3a4523;
+    /* Not in the design: a step lighter than the sidebar */
+    --hover-bg: #2d3036;
     --tile-bg: #202227;
     --link: #c6ee5a;
     --link-hover: #ddf79a;

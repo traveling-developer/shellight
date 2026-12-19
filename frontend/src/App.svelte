@@ -182,7 +182,8 @@
         {#each status.workspaces ?? [] as ws (ws.name)}
           <h2>
             <button class:selected={ws.name === selectedWorkspace} onclick={() => selectWorkspace(ws.name)}>
-              {ws.name}
+              <span class="ws-name">{ws.name}</span>
+              <span class="chevron" aria-hidden="true">›</span>
             </button>
           </h2>
           <ul>
@@ -309,12 +310,20 @@
     align-items: center;
     margin: 0 10px 8px;
     padding: 8px;
-    border: 1px solid var(--separator);
-    border-radius: 8px;
-    background: var(--content-bg);
+    border: 0;
+    border-radius: 6px;
+    background: none;
     color: inherit;
     font: inherit;
     text-align: left;
+  }
+
+  /* Every sidebar entry opens a view: a hover tint shows it can be
+     clicked; the selection wins over it. */
+  .gateway:hover,
+  h2 button:hover,
+  li button:hover {
+    background: var(--hover-bg);
   }
 
   .gateway.selected {
@@ -378,7 +387,7 @@
   h2 {
     margin: 0;
     padding: 10px 0 0;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--text-secondary);
   }
@@ -387,20 +396,33 @@
     padding-top: 2px;
   }
 
-  /* A workspace heading opens the workspace view. */
+  /* A workspace heading opens the workspace view; the chevron shows it
+     leads somewhere. */
   h2 button {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 6px;
     width: 100%;
-    padding: 4px 8px;
+    padding: 6px 8px;
     border: 0;
     border-radius: 6px;
     background: none;
     color: inherit;
     font: inherit;
     text-align: left;
+  }
+
+  .ws-name {
+    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .chevron {
+    flex: none;
+    font-size: 14px;
+    line-height: 1;
   }
 
   h2 button.selected {
