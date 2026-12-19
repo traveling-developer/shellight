@@ -2,13 +2,17 @@ package gateway
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"time"
 
 	v1 "github.com/ai-openshell/sdk-go/openshell/v1"
+	sdkgw "github.com/ai-openshell/sdk-go/openshell/v1/gateway"
 )
 
 const (
@@ -65,46 +69,114 @@ type LogBatch struct {
 // workspace/name on the active gateway to emit until ctx is done; with the
 // cursor of an earlier LogBatch only the lines after that. A stream that
 // fails or ends is opened again after its last line; if the gateway cannot
-// do that, a notice marks the gap. It stays with the first gateway it could
-// set up a client for.
+// do that, a notice marks the gap. When the endpoint or the mTLS files of
+// the gateway change, it goes on with a new client: the SDK would retry
+// the old ones forever without a word. It does not follow a switch to
+// another gateway; the dashboard ends the stream then.
 //
 // Unlike openshell term it does not read the history with GetSandboxLogs
 // first: the stream sends the buffered lines itself, so none is lost or
-// doubled between the two.
+// doubled between the two. openshell term does not notice a changed
+// endpoint or mTLS files at all.
 func FollowLogs(ctx context.Context, workspace, name, cursor string, emit func(LogBatch)) {
 	for {
-		sdk, err := connectActive()
-		if err == nil {
-			defer sdk.Close()
-			followLogs(ctx, sdk.SandboxLogsWatch(), workspace, name, cursor, emit)
+		sdk, gw, key, err := connectActive()
+		if err != nil {
+			// E.g. read while the CLI was writing the config.
+			emit(LogBatch{Err: err})
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(logRetry):
+			}
+			continue
+		}
+		sctx, cancel := context.WithCancel(ctx)
+		go watchClient(sctx, gw, key, activeKey, cancel)
+		cursor = followLogs(sctx, sdk.SandboxLogsWatch(), workspace, name, cursor, emit)
+		cancel()
+		sdk.Close()
+		if ctx.Err() != nil {
 			return
 		}
-		// E.g. read while the CLI was writing the config.
-		emit(LogBatch{Err: err})
+	}
+}
+
+// connectActive returns a client of the active gateway, as connect does,
+// with the gateway's name and its clientKey.
+func connectActive() (sdk v1.ClientInterface, name, key string, err error) {
+	cfg, err := loadConfig()
+	if err != nil {
+		return nil, "", "", err
+	}
+	// The key first: if the files change before connect reads them, the
+	// next check restarts once for nothing, but misses no change.
+	if key, err = clientKey(cfg); err != nil {
+		return nil, "", "", err
+	}
+	sdk, err = connect(cfg)
+	return sdk, cfg.Name, key, err
+}
+
+// activeKey returns the name of the active gateway and its clientKey.
+func activeKey() (name, key string, err error) {
+	cfg, err := loadConfig()
+	if err != nil {
+		return "", "", err
+	}
+	key, err = clientKey(cfg)
+	return cfg.Name, key, err
+}
+
+// clientKey returns what a client of the gateway in cfg is set up from:
+// its endpoint and a hash of its mTLS files, if it uses them.
+func clientKey(cfg *sdkgw.Config) (string, error) {
+	conf, err := clientConfig(cfg)
+	if err != nil {
+		return "", err
+	}
+	if conf.TLS == nil {
+		return conf.Address, nil
+	}
+	h := sha256.New()
+	for _, f := range []string{conf.TLS.CAFile, conf.TLS.CertFile, conf.TLS.KeyFile} {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			return "", err
+		}
+		h.Write(data)
+	}
+	return conf.Address + " " + hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// watchClient calls restart and returns once active gives key another
+// value for the gateway gw, checking every pollEvery until ctx is done. A
+// check that fails or finds another gateway active changes nothing.
+func watchClient(ctx context.Context, gw, key string, active func() (string, string, error), restart func()) {
+	t := time.NewTicker(pollEvery)
+	defer t.Stop()
+	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(logRetry):
+		case <-t.C:
+		}
+		if n, k, err := active(); err == nil && n == gw && k != key {
+			restart()
+			return
 		}
 	}
 }
 
-// connectActive returns a client of the active gateway, as connect does.
-func connectActive() (v1.ClientInterface, error) {
-	cfg, err := loadConfig()
-	if err != nil {
-		return nil, err
-	}
-	return connect(cfg)
-}
-
-func followLogs(ctx context.Context, logs v1.SandboxLogsWatchInterface, workspace, name, cursor string, emit func(LogBatch)) {
+// followLogs follows the logs with logs until ctx is done, as FollowLogs
+// does, and returns the cursor of the last line it passed to emit.
+func followLogs(ctx context.Context, logs v1.SandboxLogsWatchInterface, workspace, name, cursor string, emit func(LogBatch)) string {
 	for {
 		var err error
 		cursor, err = streamLogs(ctx, logs, workspace, name, cursor, emit)
 		switch {
 		case ctx.Err() != nil:
-			return
+			return cursor
 		case v1.IsOutOfRange(err) && cursor != "":
 			// The gateway restarted or has dropped the lines after cursor.
 			// Every line it still has is newer than cursor, so starting
@@ -117,7 +189,7 @@ func followLogs(ctx context.Context, logs v1.SandboxLogsWatchInterface, workspac
 		}
 		select {
 		case <-ctx.Done():
-			return
+			return cursor
 		case <-time.After(logRetry):
 		}
 	}
@@ -125,7 +197,8 @@ func followLogs(ctx context.Context, logs v1.SandboxLogsWatchInterface, workspac
 
 // streamLogs runs one stream, after cursor unless that is empty, and
 // returns the cursor of the last line passed to emit and the error that
-// ended it, nil if the gateway closed it.
+// ended it, nil if the gateway closed it. Lines not yet passed on when ctx
+// is done are dropped: a stream after the returned cursor sends them again.
 func streamLogs(ctx context.Context, logs v1.SandboxLogsWatchInterface, workspace, name, cursor string, emit func(LogBatch)) (string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -147,15 +220,18 @@ func streamLogs(ctx context.Context, logs v1.SandboxLogsWatchInterface, workspac
 	defer w.Stop()
 
 	var lines []LogLine
+	// Of the last line passed to emit. Every log event carries a cursor,
+	// only warnings have none, so a restart after sent doubles no line.
+	sent := cursor
 	flush := time.NewTimer(logQuiet)
 	defer flush.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			return cursor, ctx.Err()
+			return sent, ctx.Err()
 		case <-flush.C:
 			emit(LogBatch{Lines: lines, Cursor: cursor})
-			lines = nil
+			lines, sent = nil, cursor
 		case ev, ok := <-w.ResultChan():
 			if !ok || ev.Err != nil {
 				if len(lines) > 0 {

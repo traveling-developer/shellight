@@ -3,6 +3,8 @@ package gateway
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	v1 "github.com/ai-openshell/sdk-go/openshell/v1"
+	sdkgw "github.com/ai-openshell/sdk-go/openshell/v1/gateway"
 	"github.com/ai-openshell/sdk-go/openshell/v1/types"
 )
 
@@ -182,6 +185,118 @@ func TestFollowLogs(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// followLogs returns the cursor of the last line passed on, not of a line
+// still collected when ctx is done: a stream after it sends that again.
+func TestFollowLogsCursor(t *testing.T) {
+	line := func(msg, cursor string) *v1.WatchLogEvent {
+		return &v1.WatchLogEvent{Kind: v1.WatchLogKindLog, Log: &v1.LogLine{Message: msg}, Cursor: cursor}
+	}
+	for _, tc := range []struct {
+		after time.Duration
+		want  string
+	}{
+		{logFlush / 2, "1"},
+		{2 * logFlush, "2"},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			g := &logStreams{scripts: []logScript{{events: []*v1.WatchLogEvent{line("b", "2")}, open: true}}}
+			ctx, cancel := context.WithTimeout(context.Background(), tc.after)
+			defer cancel()
+			if got := followLogs(ctx, g, "default", "web", "1", func(LogBatch) {}); got != tc.want {
+				t.Errorf("after %v: cursor = %q, want %q", tc.after, got, tc.want)
+			}
+		})
+	}
+}
+
+// watchClient restarts only for a new key of the same gateway.
+func TestWatchClient(t *testing.T) {
+	type check struct {
+		name, key string
+		err       error
+	}
+	failed := errors.New("config")
+	for _, tc := range []struct {
+		name    string
+		checks  []check
+		restart bool
+	}{
+		{name: "unchanged", checks: []check{{"gw", "a", nil}, {"gw", "a", nil}}},
+		{name: "unreadable config", checks: []check{{"", "", failed}, {"gw", "a", nil}}},
+		{name: "another gateway", checks: []check{{"other", "b", nil}}},
+		{name: "new key", checks: []check{{"gw", "a", nil}, {"", "", failed}, {"gw", "b", nil}}, restart: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(context.Background(), time.Duration(len(tc.checks))*pollEvery+time.Second)
+				defer cancel()
+				n, restarted := 0, false
+				active := func() (string, string, error) {
+					c := tc.checks[n]
+					n++
+					return c.name, c.key, c.err
+				}
+				watchClient(ctx, "gw", "a", active, func() { restarted = true })
+				if restarted != tc.restart || n != len(tc.checks) {
+					t.Errorf("restarted = %v after %d checks, want %v after %d", restarted, n, tc.restart, len(tc.checks))
+				}
+			})
+		})
+	}
+}
+
+// The key changes with the endpoint and with each mTLS file; a missing
+// file is an error.
+func TestClientKey(t *testing.T) {
+	dir := t.TempDir()
+	mtls := filepath.Join(dir, "mtls")
+	if err := os.Mkdir(mtls, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	files := []string{"ca.crt", "tls.crt", "tls.key"}
+	write := func(file, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(mtls, file), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key := func(endpoint string) string {
+		t.Helper()
+		k, err := clientKey(&sdkgw.Config{Name: "gw", Endpoint: endpoint, AuthMode: sdkgw.AuthModeMTLS, Dir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+
+	if _, err := clientKey(&sdkgw.Config{Name: "gw", Endpoint: "https://127.0.0.1:1", AuthMode: sdkgw.AuthModeMTLS, Dir: dir}); err == nil {
+		t.Error("no error without mTLS files")
+	}
+	for _, f := range files {
+		write(f, "old")
+	}
+	seen := map[string]bool{key("https://127.0.0.1:1"): true}
+	if key("https://127.0.0.1:1") != key("https://127.0.0.1:1") {
+		t.Error("key differs for the same config")
+	}
+	if k := key("https://127.0.0.1:2"); seen[k] {
+		t.Error("same key for another endpoint")
+	}
+	for _, f := range files {
+		write(f, "new")
+		k := key("https://127.0.0.1:1")
+		if seen[k] {
+			t.Errorf("same key after a new %s", f)
+		}
+		seen[k] = true
+	}
+
+	k, err := clientKey(&sdkgw.Config{Name: "gw", Endpoint: "http://127.0.0.1:1", AuthMode: sdkgw.AuthModePlaintext, Dir: dir})
+	if err != nil || k != "http://127.0.0.1:1" {
+		t.Errorf("plaintext: key %q, %v", k, err)
 	}
 }
 
