@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build devcontainer image
+        run: docker build --target build -t shellight-build -f .devcontainer/Dockerfile .devcontainer
+
+      - name: Prepare workspace
+        run: chmod -R a+rwX "$GITHUB_WORKSPACE"
+
+      - name: Lint
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/workspaces/shellight" shellight-build task lint
+
+      - name: Test
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/workspaces/shellight" shellight-build task test
+
+      - name: Build app
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/workspaces/shellight" shellight-build task app

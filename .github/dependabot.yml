@@ -1,0 +1,45 @@
+# Weekly version updates, one grouped PR per ecosystem against main; ci.yml
+# checks them. A release is offered only 4 days after it came out (cooldown;
+# security updates are not delayed). Versions that move in lockstep with the
+# devcontainer Dockerfile (and the test gateway image) are ignored here and
+# updated by hand, see CLAUDE.md:
+# - the OpenShell SDK with OPENSHELL_VERSION and GATEWAY_IMAGE
+# - Wails (Go module and npm runtime) with WAILS_VERSION and ZIG_VERSION
+# The Dockerfile's ARG versions (Go, Node, Zig, Task, ...) are not seen by
+# Dependabot either.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 4
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 4
+    ignore:
+      - dependency-name: github.com/ai-openshell/sdk-go
+      - dependency-name: github.com/wailsapp/wails/v3
+    groups:
+      go:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 4
+    ignore:
+      - dependency-name: '@wailsio/runtime'
+    groups:
+      npm:
+        patterns: ['*']

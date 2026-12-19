@@ -40,7 +40,12 @@ and docs (e.g. "policy proposal", not "denial", for a pending draft chunk).
 Everything runs inside the devcontainer; nothing runs on the Mac except the
 built app.
 
-- `task check`: go vet, all tests and the frontend type check (`svelte-check`)
+- `task lint`: gofmt, `go mod tidy -diff`, go vet and the frontend type
+  check (`svelte-check`)
+- `task test`: all Go and frontend tests
+- `task check`: `task lint`, then `task test`; CI (`.github/workflows/ci.yml`)
+  runs lint, test and `task app` as separate steps on every push to main
+  and every pull request against main (also Dependabot's, `.github/dependabot.yml`)
 - `task app`: build the frontend (`frontend/`, Svelte), then cross build and
   ad hoc sign `build/bin/shellight.app` (darwin/arm64)
 - `scripts/test-gateway.sh up | down | propose | lifecycle | cli <openshell args>`:

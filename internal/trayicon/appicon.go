@@ -19,11 +19,11 @@ var (
 // App icon geometry on a 1024 px canvas, after the macOS icon grid: an
 // 824 px rounded square with a 100 px margin.
 const (
-	appCanvas     = 1024.0
-	plateMin      = 100.0
-	plateMax      = 924.0
-	plateRadius   = 185.0
-	glyphScale    = 14.0 // tray canvas units to app icon pixels
+	appCanvas   = 1024.0
+	plateMin    = 100.0
+	plateMax    = 924.0
+	plateRadius = 185.0
+	glyphScale  = 14.0 // tray canvas units to app icon pixels
 	// glyphCentreAt is the centre of the badged glyph's bounding box in
 	// tray canvas units (frame x 6..42, y 10..38, dot up to 44.5, 40.5);
 	// it sits at the centre of the plate.
