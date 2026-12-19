@@ -25,7 +25,7 @@
   let lines = $state.raw<Line[]>([]);
   let answered = $state(false); // the stream runs, maybe without lines yet
   let error = $state("");
-  let filter = $state<Filter>({ source: "all", denials: false, search: "" });
+  let filter = $state<Filter>({ source: "all", denials: false });
   let following = $state(true);
 
   const shown = $derived(filterLines(lines, filter));
@@ -158,9 +158,9 @@
     if (next) void select(next);
   }
 
-  // Escape in the search field clears the search.
+  // Escape closes the details.
   function onescape(ev: KeyboardEvent) {
-    if (ev.key === "Escape" && !(ev.target instanceof HTMLInputElement && ev.target.type === "search")) selected = null;
+    if (ev.key === "Escape") selected = null;
   }
 
   let copied = $state("");
@@ -195,7 +195,6 @@
       {/each}
     </div>
     <label class="denials"><input type="checkbox" bind:checked={filter.denials} />Denials only</label>
-    <input class="search" type="search" aria-label="Search logs" placeholder="Search" bind:value={filter.search} />
     <button class="copy" disabled={count === 0} onclick={copy}>{copied || "Copy"}</button>
   </div>
 
@@ -364,20 +363,8 @@
     accent-color: var(--ok);
   }
 
-  .search {
-    flex: 0 1 180px;
-    min-width: 100px;
-    margin-left: auto;
-    padding: 5px 10px;
-    border: 1px solid var(--button-border);
-    border-radius: 6px;
-    background: var(--content-bg);
-    color: var(--text);
-    font: inherit;
-    font-size: 13px;
-  }
-
   .copy {
+    margin-left: auto;
     padding: 5px 10px;
     border-radius: 6px;
   }

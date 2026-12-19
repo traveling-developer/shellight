@@ -13,7 +13,6 @@ export type Source = "all" | "gateway" | "sandbox";
 export type Filter = {
   source: Source;
   denials: boolean; // only connections and requests that were denied
-  search: string;
 };
 
 // append adds the lines added to lines and drops the oldest above the cap.
@@ -33,17 +32,11 @@ export function verdict(l: DashboardLogLine): { kind: "" | "allowed" | "denied";
 
 const fieldsText = (l: DashboardLogLine) => (l.fields ?? []).map((f) => `${f.key}=${f.value}`).join(" ");
 
-// filterLines returns the lines f lets through. The search looks for its
-// text in the message and the fields, in any case. Notices always show:
-// they say where lines may be missing.
+// filterLines returns the lines f lets through. Notices always show: they
+// say where lines may be missing.
 export function filterLines(lines: Line[], f: Filter): Line[] {
-  const search = f.search.trim().toLowerCase();
   return lines.filter(
-    (l) =>
-      l.notice ||
-      ((f.source === "all" || l.source === f.source) &&
-        (!f.denials || verdict(l).kind === "denied") &&
-        (!search || `${l.message} ${fieldsText(l)}`.toLowerCase().includes(search))),
+    (l) => l.notice || ((f.source === "all" || l.source === f.source) && (!f.denials || verdict(l).kind === "denied")),
   );
 }
 

@@ -23,7 +23,7 @@ const lines = append([], [
   { notice: true, time: "", source: "", level: "", message: "Some log lines may be missing here.", fields: null },
   line("sandbox", "INFO", "NET:OPEN [MED] DENIED only looks like OCSF"),
 ]);
-const all = { source: "all", denials: false, search: "" };
+const all = { source: "all", denials: false };
 const ids = (f) => filterLines(lines, { ...all, ...f }).map((l) => l.id);
 
 test("filters, notices always show", () => {
@@ -32,13 +32,6 @@ test("filters, notices always show", () => {
   assert.deepEqual(ids({ source: "sandbox" }), [2, 3, 4, 5, 6]);
   assert.deepEqual(ids({ denials: true }), [2, 5]);
   assert.deepEqual(ids({ denials: true, source: "gateway" }), [5]);
-});
-
-test("search in message and fields, in any case", () => {
-  assert.deepEqual(ids({ search: " EXAMPLE.com " }), [2, 5]);
-  assert.deepEqual(ids({ search: "destination=198" }), [4, 5]);
-  assert.deepEqual(ids({ search: "[policy:-" }), [2, 5]);
-  assert.deepEqual(ids({ search: "nowhere" }), [5]);
 });
 
 test("verdict splits after the action of an OCSF line", () => {
