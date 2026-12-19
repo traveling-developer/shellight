@@ -27,6 +27,14 @@ var (
 	errorDot   = trayicon.RGB{R: 0xff, G: 0x7a, B: 0x66}
 )
 
+// menuStale reports whether the menu, last rendered for last (nil before
+// the first poll result), must be rebuilt for s. Poll also passes a round
+// started by a kick whose status did not change, for the dashboard; such a
+// round leaves the menu and the tray icon alone.
+func menuStale(last *gateway.Status, s gateway.Status) bool {
+	return last == nil || !s.Equal(*last)
+}
+
 // dot picks the status dot from the gateway health and the sandbox states,
 // the worse of both: error if the gateway is unreachable or Unhealthy or a
 // sandbox failed, busy if the gateway is Degraded or a sandbox is between

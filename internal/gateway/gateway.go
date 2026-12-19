@@ -39,7 +39,7 @@ type Status struct {
 	Info   Info
 	Err    error // reading the config, connecting or fetching failed
 	// Round is the number of the poll round, counted from 1 by Poll; 0
-	// outside Poll. It is not part of equal.
+	// outside Poll. It is not part of Equal.
 	Round uint64
 	// ForwardErr is set if listing the port forwards failed; the gateway
 	// status is still valid then.
@@ -108,8 +108,9 @@ type Sandbox struct {
 // to 30 s. A value on kick starts the next round at once, e.g. after an
 // action changed what the gateway shows. Poll passes the first result and
 // every change to update, so an open menu is not rebuilt for nothing, and
-// every round started by kick, so whoever kicked sees the round even if
-// nothing changed. Poll counts the rounds it starts in rounds and sets
+// also every round started by kick, so whoever kicked sees the round even
+// if nothing changed: update compares with Equal what it does not need to
+// redo for such a round. Poll counts the rounds it starts in rounds and sets
 // Round of each: a round numbered above a value read from rounds started
 // after that read.
 func Poll(ctx context.Context, kick <-chan struct{}, rounds *atomic.Uint64, update func(Status)) {
@@ -121,7 +122,7 @@ func Poll(ctx context.Context, kick <-chan struct{}, rounds *atomic.Uint64, upda
 		s := poll(ctx)
 		s.Round = round
 		wait := h.note(&s, time.Now())
-		if last == nil || kicked || !s.equal(*last) {
+		if last == nil || kicked || !s.Equal(*last) {
 			update(s)
 			last = &s
 		}
@@ -167,8 +168,9 @@ func retryAfter(failures int) time.Duration {
 	return pollBackoff
 }
 
-// equal reports whether s and o would show the same.
-func (s Status) equal(o Status) bool {
+// Equal reports whether s and o would show the same; Round is not part
+// of it.
+func (s Status) Equal(o Status) bool {
 	return s.Name == o.Name && s.Endpoint == o.Endpoint && s.AuthMode == o.AuthMode &&
 		s.Type == o.Type && s.Source == o.Source &&
 		errText(s.Err) == errText(o.Err) && errText(s.ForwardErr) == errText(o.ForwardErr) &&

@@ -103,7 +103,11 @@ func main() {
 				go notes.send(ns)
 			}
 			dash.update(dashboardStatus(&s, time.Now()))
-			application.InvokeSync(func() { render(&s) })
+			application.InvokeSync(func() {
+				if menuStale(last, s) {
+					render(&s)
+				}
+			})
 		})
 	})
 

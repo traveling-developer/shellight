@@ -298,3 +298,21 @@ func TestHealthShape(t *testing.T) {
 		t.Error("Unknown and Degraded share a shape")
 	}
 }
+
+func TestMenuStale(t *testing.T) {
+	s := status(gateway.StateOK)
+	s.Round = 1
+	if !menuStale(nil, s) {
+		t.Error("first result: menu not rebuilt")
+	}
+	kicked := status(gateway.StateOK)
+	kicked.Round = 2
+	if menuStale(&s, kicked) {
+		t.Error("kicked round with the same status: menu rebuilt")
+	}
+	changed := status(gateway.StateBusy)
+	changed.Round = 3
+	if !menuStale(&s, changed) {
+		t.Error("changed status: menu not rebuilt")
+	}
+}

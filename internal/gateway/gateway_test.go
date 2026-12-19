@@ -78,31 +78,31 @@ func TestFetchError(t *testing.T) {
 func TestStatusEqual(t *testing.T) {
 	base := Status{Name: "gw", Info: Info{Version: "0.1.8", Sandboxes: []Sandbox{{Name: "a", Phase: "Ready"}}}}
 	same := Status{Name: "gw", Info: Info{Version: "0.1.8", Sandboxes: []Sandbox{{Name: "a", Phase: "Ready"}}}}
-	if !base.equal(same) {
+	if !base.Equal(same) {
 		t.Error("equal statuses differ")
 	}
 	phase := same
 	phase.Info.Sandboxes = []Sandbox{{Name: "a", Phase: "Error"}}
-	if base.equal(phase) {
+	if base.Equal(phase) {
 		t.Error("phase change not seen")
 	}
 	down := Status{Name: "gw", Err: errors.New("down")}
-	if base.equal(down) || !down.equal(Status{Name: "gw", Err: errors.New("down")}) {
+	if base.Equal(down) || !down.Equal(Status{Name: "gw", Err: errors.New("down")}) {
 		t.Error("errors compared wrongly")
 	}
 	fwdErr := same
 	fwdErr.ForwardErr = errors.New("openshell CLI not found")
-	if base.equal(fwdErr) {
+	if base.Equal(fwdErr) {
 		t.Error("forward error not seen")
 	}
 	backoff := down
 	backoff.Retry = pollBackoff
-	if down.equal(backoff) {
+	if down.Equal(backoff) {
 		t.Error("retry interval change not seen")
 	}
 	seen := down
 	seen.LastSeen = time.Date(2026, 11, 11, 10, 38, 0, 0, time.UTC)
-	if down.equal(seen) || !seen.equal(Status{Name: "gw", Err: errors.New("down"), LastSeen: seen.LastSeen.Local()}) {
+	if down.Equal(seen) || !seen.Equal(Status{Name: "gw", Err: errors.New("down"), LastSeen: seen.LastSeen.Local()}) {
 		t.Error("last seen compared wrongly")
 	}
 }
