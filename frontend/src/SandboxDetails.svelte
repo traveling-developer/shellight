@@ -50,8 +50,7 @@
 
   // tab is the tab shown. workspaceProviders are the providers of the
   // sandbox's workspace. forwardErr is set if listing the port forwards
-  // failed, serviceErr and providerErr if reading the services or the
-  // providers failed. forwardKeys holds the keys (forwardKey) of the
+  // failed, providerErr if reading the providers failed. forwardKeys holds the keys (forwardKey) of the
   // running port forwards of all sandboxes. round is the number of the poll
   // round shown. paused says that the gateway has a problem and the details
   // are hidden. onWorkspace opens the view of the sandbox's workspace.
@@ -60,7 +59,6 @@
     tab = $bindable(),
     workspaceProviders,
     forwardErr,
-    serviceErr,
     providerErr,
     forwardKeys,
     round,
@@ -71,7 +69,6 @@
     tab: Tab;
     workspaceProviders: DashboardProvider[];
     forwardErr: string;
-    serviceErr: string;
     providerErr: string;
     forwardKeys: Set<string>;
     round: number;
@@ -266,7 +263,6 @@
     {proposals}
     {workspaceProviders}
     {forwardErr}
-    {serviceErr}
     {providerErr}
     {forwardKeys}
     {round}

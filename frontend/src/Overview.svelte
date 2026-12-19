@@ -31,8 +31,7 @@
 
   // proposals are the pending policy proposals shown (pendingProposals).
   // workspaceProviders are the providers of the sandbox's workspace.
-  // forwardErr, serviceErr and providerErr are set if reading those
-  // failed. forwardKeys holds the keys (forwardKey) of the running
+  // forwardErr and providerErr are set if reading those failed. forwardKeys holds the keys (forwardKey) of the running
   // port forwards of all sandboxes; round is the number of the poll round
   // shown. ruleCount is the number of network rules of its policy,
   // undefined if not known. onReview opens the Proposals tab, onWorkspace the workspace view.
@@ -41,7 +40,6 @@
     proposals,
     workspaceProviders,
     forwardErr,
-    serviceErr,
     providerErr,
     forwardKeys,
     round,
@@ -53,7 +51,6 @@
     proposals: DashboardProposal[];
     workspaceProviders: DashboardProvider[];
     forwardErr: string;
-    serviceErr: string;
     providerErr: string;
     forwardKeys: Set<string>;
     round: number;
@@ -89,8 +86,6 @@
   const providers = $derived(
     (sandbox.providers ?? []).map((name) => ({ name, provider: workspaceProviders.find((p) => p.name === name) })),
   );
-
-  const services = $derived(sandbox.services ?? []);
 
   const forwards = $derived(
     (sandbox.forwards ?? []).filter((f) => !(forwardKey(sandbox.workspace, sandbox.name, f.port) in stopDone)),
@@ -227,29 +222,6 @@
         </ul>
       {/if}
     </section>
-
-    <section>
-      <h2>
-        Services
-        {#if !serviceErr && services.length === 0}
-          <span class="count">none</span>
-        {/if}
-      </h2>
-      {#if serviceErr}
-        <p class="error-box">{serviceErr}</p>
-      {:else if services.length > 0}
-        <ul class="framed">
-          {#each services as svc (svc.name)}
-            <li>
-              <span class="service">{svc.name}</span>
-              {#if svc.url}
-                <button class="link url" onclick={() => open(svc.url)}>{svc.url} ↗</button>
-              {/if}
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </section>
   </div>
 </div>
 
@@ -374,8 +346,7 @@
     overflow-wrap: anywhere;
   }
 
-  .provider-name,
-  .service {
+  .provider-name {
     font-weight: 600;
   }
 
@@ -423,14 +394,6 @@
 
   .link:hover {
     color: var(--link-hover);
-  }
-
-  .link.url {
-    flex: 0 1 auto;
-    margin-left: auto;
-    font-weight: 400;
-    font-size: 12px;
-    overflow-wrap: anywhere;
   }
 
   .stop {

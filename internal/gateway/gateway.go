@@ -44,9 +44,6 @@ type Status struct {
 	// ForwardErr is set if listing the port forwards failed; the gateway
 	// status is still valid then.
 	ForwardErr error
-	// ServiceErr is set if reading the services failed; the gateway status
-	// is still valid then, but no sandbox has services.
-	ServiceErr error
 	// ProviderErr is set if reading the providers failed; the gateway
 	// status is still valid then, but no workspace has providers.
 	ProviderErr error
@@ -101,7 +98,6 @@ type Sandbox struct {
 	// failed; it then has neither Proposals nor Decided. It is the error's
 	// text, so that two rounds with the same error compare equal.
 	ProposalErr string
-	Services    []Service // sorted by name
 	// Providers are the names of the providers it uses, as the gateway
 	// lists them.
 	Providers []string
@@ -176,7 +172,6 @@ func (s Status) equal(o Status) bool {
 	return s.Name == o.Name && s.Endpoint == o.Endpoint && s.AuthMode == o.AuthMode &&
 		s.Type == o.Type && s.Source == o.Source &&
 		errText(s.Err) == errText(o.Err) && errText(s.ForwardErr) == errText(o.ForwardErr) &&
-		errText(s.ServiceErr) == errText(o.ServiceErr) &&
 		errText(s.ProviderErr) == errText(o.ProviderErr) &&
 		reflect.DeepEqual(s.Info, o.Info) && reflect.DeepEqual(s.OtherForwards, o.OtherForwards) &&
 		s.LastSeen.Equal(o.LastSeen) && s.Retry == o.Retry
@@ -212,7 +207,7 @@ func poll(ctx context.Context) Status {
 		return s
 	}
 
-	// Proposals, services and forwards only show under their sandbox, and
+	// Proposals and forwards only show under their sandbox, and
 	// providers under their workspace, so skip them when the gateway is
 	// unreachable. They run side by side, each within fetchTimeout, so a
 	// slow gateway holds up a round by fetchTimeout once, not per call.
@@ -224,7 +219,6 @@ func poll(ctx context.Context) Status {
 	// proposals of each sandbox; the rest is attached after all are done.
 	var (
 		wg   sync.WaitGroup
-		eps  []*v1.ServiceEndpoint
 		fwds []Forward
 	)
 	within := func(f func(context.Context)) {
@@ -235,14 +229,10 @@ func poll(ctx context.Context) Status {
 		})
 	}
 	wg.Go(func() { attachProposals(ctx, sdk, s.Info.Sandboxes) })
-	within(func(c context.Context) { eps, s.ServiceErr = fetchServices(c, sdk) })
 	wg.Go(func() { s.Info.Providers, s.ProviderErr = fetchProviders(ctx, sdk, s.Name) })
 	within(func(c context.Context) { fwds, s.ForwardErr = listForwards(c) })
 	wg.Wait()
 
-	if s.ServiceErr == nil {
-		attachServices(s.Info.Sandboxes, eps, s.Endpoint)
-	}
 	if s.ForwardErr == nil {
 		s.OtherForwards = attachForwards(s.Info.Sandboxes, fwds)
 	}

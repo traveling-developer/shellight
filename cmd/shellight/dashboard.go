@@ -74,9 +74,6 @@ type DashboardStatus struct {
 	// ForwardErr is set if listing the port forwards failed; then no
 	// sandbox has forwards.
 	ForwardErr string `json:"forwardErr"`
-	// ServiceErr is set if reading the services failed; then no sandbox
-	// has services.
-	ServiceErr string `json:"serviceErr"`
 	// ProviderErr is set if reading the providers failed; then no
 	// workspace has providers.
 	ProviderErr string `json:"providerErr"`
@@ -165,16 +162,9 @@ type DashboardSandbox struct {
 	Decided []DashboardDecided `json:"decided"`
 	// ProposalErr is set if reading the policy proposals of this sandbox
 	// failed; then it has neither Proposals nor Decided.
-	ProposalErr string             `json:"proposalErr"`
-	Services    []DashboardService `json:"services"` // sorted by name
+	ProposalErr string `json:"proposalErr"`
 	// Providers are the names of the providers it uses.
 	Providers []string `json:"providers"`
-}
-
-// DashboardService is an exposed HTTP service of a sandbox.
-type DashboardService struct {
-	Name string `json:"name"` // "-" for the unnamed endpoint, as in the CLI
-	URL  string `json:"url"`  // empty if the gateway has none
 }
 
 // DashboardProposal is a pending policy proposal of a sandbox.
@@ -269,9 +259,6 @@ func dashboardStatus(s *gateway.Status, now time.Time) DashboardStatus {
 	ds.VersionHint = versionHint(s.Info.Version, sdkVersion)
 	if s.ForwardErr != nil {
 		ds.ForwardErr = s.ForwardErr.Error()
-	}
-	if s.ServiceErr != nil {
-		ds.ServiceErr = s.ServiceErr.Error()
 	}
 	if s.ProviderErr != nil {
 		ds.ProviderErr = s.ProviderErr.Error()
@@ -423,9 +410,6 @@ func dashboardSandbox(sb gateway.Sandbox) DashboardSandbox {
 			Blocked:     p.ApplicationError != "",
 			ReviewToken: p.ReviewToken,
 		})
-	}
-	for _, svc := range sb.Services {
-		d.Services = append(d.Services, DashboardService{Name: cmp.Or(svc.Name, "-"), URL: svc.URL})
 	}
 	return d
 }

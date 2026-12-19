@@ -17,7 +17,7 @@ func TestDashboardStatus(t *testing.T) {
 	now := time.Date(2026, 11, 11, 10, 0, 0, 0, time.Local)
 	cet := time.FixedZone("CET", 3600)
 	reachable := gateway.Status{Name: "gw", AuthMode: "mtls", Type: "local", Source: "user", ForwardErr: errors.New("openshell forward list: exit status 1"),
-		ServiceErr: errors.New("services: unavailable"), Info: gateway.Info{
+		Info: gateway.Info{
 			Version: "0.1.8", Health: "Healthy",
 			Drivers: []string{"podman"},
 			Sandboxes: []gateway.Sandbox{ // sorted by workspace, then name
@@ -41,10 +41,6 @@ func TestDashboardStatus(t *testing.T) {
 						{ID: "d2", RuleName: "allow_evil_example_443", Destination: "evil.example:443", Binary: "/usr/bin/curl", Decided: time.Date(2026, 11, 11, 9, 40, 0, 956e6, cet),
 							Note: "not this host", ApplicationError: "policy version changed", ReviewToken: "5b1e"},
 						{ID: "d1", Approved: true, Destination: "pypi.org:443", Binary: "/usr/bin/pip", Label: "auto-approved"},
-					},
-					Services: []gateway.Service{
-						{Name: "", URL: "https://default--a.openshell.localhost:17690/"},
-						{Name: "web", URL: "https://default--a--web.openshell.localhost:17690/"},
 					}},
 				// An automatic restart: the exit code of the last run is not shown.
 				{Name: "b", Workspace: "default", Phase: "Starting", State: gateway.StateBusy, PolicyVersion: 1,
@@ -114,7 +110,6 @@ func TestDashboardStatus(t *testing.T) {
 		{"grouped by workspace", &reachable, DashboardStatus{
 			Gateway:    typed,
 			ForwardErr: "openshell forward list: exit status 1",
-			ServiceErr: "services: unavailable",
 			Workspaces: []DashboardWorkspace{
 				{Name: "default", Sandboxes: []DashboardSandbox{
 					{Name: "a", Workspace: "default", Phase: "Ready", State: "ok", CanStop: true, Image: "ghcr.io/example/web:3",
@@ -135,10 +130,6 @@ func TestDashboardStatus(t *testing.T) {
 							{ID: "d2", RuleName: "allow_evil_example_443", Destination: "evil.example:443", Binary: "/usr/bin/curl", DecidedAt: "2026-11-11T08:40:00.956Z",
 								Note: "not this host", Blocked: true, ReviewToken: "5b1e"},
 							{ID: "d1", Approved: true, Destination: "pypi.org:443", Binary: "/usr/bin/pip", Label: "auto-approved"},
-						},
-						Services: []DashboardService{
-							{Name: "-", URL: "https://default--a.openshell.localhost:17690/"},
-							{Name: "web", URL: "https://default--a--web.openshell.localhost:17690/"},
 						}},
 					{Name: "b", Workspace: "default", Phase: "Starting", State: "busy", Created: "2026-11-03T08:12:00Z", PolicyVersion: 1,
 						Reason:      "Canonical main process exited; restart 3 scheduled in 40 seconds",

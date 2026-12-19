@@ -252,7 +252,6 @@
           bind:tab
           {workspaceProviders}
           forwardErr={good?.forwardErr ?? ""}
-          serviceErr={good?.serviceErr ?? ""}
           providerErr={good?.providerErr ?? ""}
           {forwardKeys}
           round={good?.round ?? 0}

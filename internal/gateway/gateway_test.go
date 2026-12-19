@@ -333,9 +333,6 @@ func TestLive(t *testing.T) {
 	if _, _, ok := liveProposal(s); !ok {
 		t.Error("no sandbox has a pending policy proposal with a review token; run scripts/test-gateway.sh propose")
 	}
-	if !hasService(s, "web") {
-		t.Error("no sandbox has an exposed service web with a URL; run scripts/test-gateway.sh propose")
-	}
 	if s.Info.Health != "Healthy" {
 		t.Errorf("health = %q, want Healthy", s.Info.Health)
 	}
@@ -364,19 +361,6 @@ func usesProvider(s Status, name string) bool {
 		}
 		for _, sb := range s.Info.Sandboxes {
 			if sb.Workspace == p.Workspace && slices.Contains(sb.Providers, name) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// hasService reports whether a sandbox in s has the service name with a
-// URL.
-func hasService(s Status, name string) bool {
-	for _, sb := range s.Info.Sandboxes {
-		for _, svc := range sb.Services {
-			if svc.Name == name && svc.URL != "" {
 				return true
 			}
 		}
@@ -421,9 +405,6 @@ func livePoll(t *testing.T, dir, name, authMode string) Status {
 		if sb.ProposalErr != "" {
 			t.Error(sb.ProposalErr)
 		}
-	}
-	if s.ServiceErr != nil {
-		t.Error(s.ServiceErr)
 	}
 	if s.ProviderErr != nil {
 		t.Error(s.ProviderErr)
