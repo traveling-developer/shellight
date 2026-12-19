@@ -1,64 +1,114 @@
-# shellight
+<h1 align="center">
+  <img src="docs/logo.png" alt="" width="128"><br>
+  shellight
+</h1>
 
-A menu bar companion for [OpenShell](https://github.com/ai-openshell/openshell):
-see your gateway and sandboxes at a glance, get notified about policy
-proposals and react to them, without replacing the `openshell` CLI.
+<p align="center">
+  A desktop companion for <a href="https://github.com/ai-openshell/openshell">OpenShell</a>:
+  menu bar, dashboard and notifications.<br>
+  See your gateway and sandboxes at a glance and react to policy proposals,
+  without leaving the <code>openshell</code> CLI behind.
+</p>
 
-**Status:** early development, macOS (Apple silicon) only.
+<p align="center">
+  <a href="https://github.com/traveling-developer/shellight/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/traveling-developer/shellight"></a>
+  <img alt="Runs on macOS (Apple silicon) for now" src="https://img.shields.io/badge/runs%20on-macOS%20(Apple%20silicon)-lightgrey">
+  <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-yellow">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/traveling-developer/shellight"></a>
+</p>
 
-## What it does
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
+  <img alt="Dashboard with sandboxes grouped by workspace and the overview of one sandbox" src="docs/screenshots/overview-light.png">
+</picture>
 
-- **Menu bar:** gateway status, sandboxes with their phase, running port
-  forwards.
-- **Dashboard:** a window with the sandboxes grouped by workspace, updated
-  live. Per sandbox: details, port forwards (open, stop), providers, stop,
-  start and restart, its logs and read-only policy, and "Open shell".
-  Policy proposals are grouped by destination: approve, reject with a note
-  to the agent, revoke. Workspaces list their providers, provider profiles
-  and credential expiry; the gateway has its own details.
-- **Notifications:** new policy proposals, bundled per sandbox, and
-  sandboxes that fail or disappear.
-- **Planned:** start at login, a glyph colour for light menu bars, suspend
-  and resume.
+## Features
+
+- **Menu bar:** gateway status, sandboxes with their phase, running port forwards.
+- **Dashboard:** sandboxes grouped by workspace, updated live. Stop, start,
+  restart, open port forwards and "Open shell" with one click.
+- **Policy proposals:** grouped by destination; approve, reject with a note
+  to the agent, revoke.
+- **Logs and policy:** a sandbox's logs with line details and its effective
+  policy.
+- **Workspaces and gateway:** providers, provider profiles, credential
+  expiry and gateway details.
+- **Notifications:** new policy proposals and sandboxes that fail or disappear.
+
+<table>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/proposals-dark.png">
+        <img alt="Policy proposals grouped by destination" src="docs/screenshots/proposals-light.png">
+      </picture>
+      <p align="center"><b>Policy proposals</b></p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/logs-dark.png">
+        <img alt="Sandbox logs" src="docs/screenshots/logs-light.png">
+      </picture>
+      <p align="center"><b>Logs</b></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/policy-dark.png">
+        <img alt="Effective sandbox policy" src="docs/screenshots/policy-light.png">
+      </picture>
+      <p align="center"><b>Policy</b></p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/workspace-dark.png">
+        <img alt="Workspace with providers and provider profiles" src="docs/screenshots/workspace-light.png">
+      </picture>
+      <p align="center"><b>Workspace</b></p>
+    </td>
+  </tr>
+</table>
 
 ## Install
 
-Download the zip of the latest
-[release](https://github.com/traveling-developer/shellight/releases/latest)
+Download the zip of the
+[latest release](https://github.com/traveling-developer/shellight/releases/latest)
 (macOS 27, Apple silicon), unzip it and move `shellight.app` to
 `/Applications`.
 
-shellight is not notarized by Apple yet, so macOS blocks the first start.
-Open it once, close the warning, then allow it under System Settings →
-Privacy & Security → "Open Anyway". Or run:
+shellight is not notarized by Apple yet. Allow the first start under System
+Settings → Privacy & Security → "Open Anyway".
 
-```sh
-xattr -d com.apple.quarantine /Applications/shellight.app
-```
+**Requires** an installed and configured `openshell` CLI, version 0.1.11 or
+newer. shellight follows the CLI's active gateway (auth mode mtls, plaintext
+or none).
 
-## Requirements
-
-An installed and configured `openshell` CLI, version 0.1.11 or newer
-("Open shell" needs its SSH host key verification). shellight always
-follows the CLI's active gateway (auth mode mtls, plaintext or none).
-
-## Build
+## Development
 
 Everything builds inside the devcontainer:
 
 ```sh
-task check   # go vet, tests and frontend type check
-task app     # build/bin/shellight.app with the frontend, ad hoc signed
+task check   # lint and tests
+task app     # build/bin/shellight.app, ad hoc signed
 ```
 
-## Release
+To release, add the notes in `docs/releases/X.Y.Z.md` on `main` and push the
+tag `vX.Y.Z`; `.github/workflows/release.yml` does the rest.
+Domain terms: [GLOSSARY.md](GLOSSARY.md), decisions: [docs/adr/](docs/adr/).
 
-Write the release notes in `docs/releases/X.Y.Z.md` and bring them to
-`main`, then push the tag `vX.Y.Z` on `main`. The workflow
-`.github/workflows/release.yml` builds in the devcontainer image, runs
-`task check` and publishes the release with the zipped app.
+## Contributing
 
-## Docs
+Bug reports, ideas and pull requests are welcome. Open an
+[issue](https://github.com/traveling-developer/shellight/issues) first for
+larger changes, so we can agree on the approach. Pull requests should pass
+`task check`; please use the terms from [GLOSSARY.md](GLOSSARY.md).
 
-- [GLOSSARY.md](GLOSSARY.md): domain terms
-- [docs/adr/](docs/adr/): architecture decisions
+## Spread the word
+
+If shellight helps you, give it a ⭐ on GitHub and tell others who work
+with OpenShell. A short post or a mention in your team goes a long way.
+
+## License
+
+[MIT](LICENSE)
