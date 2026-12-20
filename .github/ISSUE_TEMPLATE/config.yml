@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security issue
+    url: https://github.com/traveling-developer/shellight/security/advisories/new
+    about: Report security issues privately, not as a public issue.
+  - name: Problem with OpenShell itself
+    url: https://github.com/ai-openshell/openshell/issues
+    about: Gateway, CLI or sandbox issues that also occur without shellight.

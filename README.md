@@ -11,6 +11,10 @@
 </p>
 
 <p align="center">
+  <a href="https://shellight.menzel.sh"><b>shellight.menzel.sh</b></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/traveling-developer/shellight/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/traveling-developer/shellight"></a>
   <img alt="Runs on macOS (Apple silicon) for now" src="https://img.shields.io/badge/runs%20on-macOS%20(Apple%20silicon)-lightgrey">
   <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-yellow">
@@ -83,6 +87,20 @@ Settings → Privacy & Security → "Open Anyway".
 **Requires** an installed and configured `openshell` CLI, version 0.1.12 or
 newer. shellight follows the CLI's active gateway (auth mode mtls, plaintext
 or none).
+
+## Privacy and how it works
+
+- **Local only:** shellight talks only to the gateway your `openshell` CLI
+  is set up for. No account, no cloud service, no telemetry.
+- **Uses your CLI setup:** it reads the CLI's configuration (active gateway
+  and its credentials) and runs the `openshell` CLI for port forwards and
+  provider credentials. It shows the names of credentials, not their values.
+- **Acts only when you click:** approving, rejecting or revoking a policy
+  proposal, stopping, starting or restarting a sandbox and stopping a port
+  forward always start from a click. Everything else only reads.
+- **Open source:** you can review every line before you run it.
+
+Found a security issue? See [SECURITY.md](SECURITY.md).
 
 ## Development
 

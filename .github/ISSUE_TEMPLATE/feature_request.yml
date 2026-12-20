@@ -1,0 +1,16 @@
+name: Feature idea
+description: Suggest something shellight should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: The task or situation, not yet the solution. How do you do it today, for example with the `openshell` CLI?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How could shellight help? Optional.
