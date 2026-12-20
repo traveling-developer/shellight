@@ -1,6 +1,6 @@
 # Publish a GitHub release for a pushed tag vX.Y.Z on main: build the
 # devcontainer image, run scripts/release.sh in it (checks, ad hoc signed
-# app, zip, notes) and publish the release. See docs/releases/.
+# app, DMG, notes) and publish the release. See docs/releases/.
 name: release
 
 on:
@@ -47,5 +47,5 @@ jobs:
         run: |
           gh release create "v$VERSION" --verify-tag --title "shellight $VERSION" \
             --notes-file build/release/notes.md \
-            "build/release/shellight-$VERSION-darwin-arm64.zip" \
-            "build/release/shellight-$VERSION-darwin-arm64.zip.sha256"
+            "build/release/shellight-$VERSION-darwin-arm64.dmg" \
+            "build/release/shellight-$VERSION-darwin-arm64.dmg.sha256"

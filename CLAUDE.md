@@ -44,10 +44,13 @@ built app.
   check (`svelte-check`)
 - `task test`: all Go and frontend tests
 - `task check`: `task lint`, then `task test`; CI (`.github/workflows/ci.yml`)
-  runs lint, test and `task app` as separate steps on every push to main
+  runs lint, test and `task dmg` as separate steps on every push to main
   and every pull request against main (also Dependabot's, `.github/dependabot.yml`)
 - `task app`: build the frontend (`frontend/`, Svelte), then cross build and
   ad hoc sign `build/bin/shellight.app` (darwin/arm64)
+- `task dmg`: `task app`, then pack the app into `build/bin/shellight.dmg`
+  (`scripts/dmg.sh`, tools from the Dockerfile's `dmg-tools` stage); the
+  release asset is this DMG
 - `scripts/test-gateway.sh up | down | propose | lifecycle | cli <openshell args>`:
   local test gateway (mTLS) on nested Podman. `propose` (re)creates sandbox
   `proptest` with two pending policy proposals; approve and reject use them

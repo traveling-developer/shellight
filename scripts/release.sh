@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build a shellight release inside the devcontainer image: run the checks,
-# build the ad hoc signed app with the version and put the release assets
-# and notes into build/release/. Called by .github/workflows/release.yml;
+# build the ad hoc signed app with the version, pack it into a DMG and put
+# the release assets and notes into build/release/. Called by .github/workflows/release.yml;
 # publishing is the workflow's job.
 #
 # Usage: scripts/release.sh X.Y.Z
@@ -24,14 +24,12 @@ echo "==> task app (version $version)"
 VERSION="$version" task app
 
 out="build/release"
-zip="shellight-$version-darwin-arm64.zip"
+dmg="shellight-$version-darwin-arm64.dmg"
 rm -rf -- "$out"
 mkdir -p "$out"
 
-echo "==> $out/$zip"
-# -y keeps symlinks as links; the zip holds shellight.app at its top level
-(cd build/bin && zip -qry "$root/$out/$zip" shellight.app)
-(cd "$out" && sha256sum "$zip" > "$zip.sha256")
+scripts/dmg.sh "$out/$dmg"
+(cd "$out" && sha256sum "$dmg" > "$dmg.sha256")
 
 echo "==> $out/notes.md"
 {
@@ -43,8 +41,8 @@ echo "==> $out/notes.md"
 shellight needs macOS 27 on Apple silicon and an installed and configured
 `openshell` CLI.
 
-1. Download the zip below, unzip it and move `shellight.app` to
-   `/Applications`.
+1. Download the DMG below, open it and drag `shellight.app` onto
+   `Applications`.
 2. shellight is not notarized by Apple yet, so macOS blocks the first start.
    Open it once, close the warning, then allow it under
    System Settings → Privacy & Security → "Open Anyway". Or run:
@@ -55,4 +53,4 @@ shellight needs macOS 27 on Apple silicon and an installed and configured
 EOF
 } > "$out/notes.md"
 
-echo "==> done: $(cat "$out/$zip.sha256")"
+echo "==> done: $(cat "$out/$dmg.sha256")"

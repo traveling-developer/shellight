@@ -14,6 +14,12 @@ tasks:
       - scripts/build-darwin.sh
       - scripts/sign-adhoc.sh
 
+  dmg:
+    desc: Pack build/bin/shellight.app into build/bin/shellight.dmg
+    deps: [app]
+    cmds:
+      - scripts/dmg.sh build/bin/shellight.dmg
+
   lint:
     desc: gofmt, go mod tidy, go vet and the frontend type check
     deps: [frontend:deps, frontend:bindings]

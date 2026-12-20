@@ -32,5 +32,5 @@ jobs:
       - name: Test
         run: docker run --rm -v "$GITHUB_WORKSPACE:/workspaces/shellight" shellight-build task test
 
-      - name: Build app
-        run: docker run --rm -v "$GITHUB_WORKSPACE:/workspaces/shellight" shellight-build task app
+      - name: Build app and DMG
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/workspaces/shellight" shellight-build task dmg

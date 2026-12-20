@@ -1,6 +1,44 @@
-# Two stages: build has the toolchain that builds, signs and zips the app
-# (the release workflow stops here); dev adds the tools for working in the
-# devcontainer that a release build must not run.
+# Three stages: dmg-tools builds the DMG tools; build has the toolchain that
+# builds, signs and packs the app into a DMG (the release workflow stops
+# here); dev adds the tools for working in the devcontainer that a release
+# build must not run.
+
+# DMG tools for scripts/dmg.sh, from pinned sources as Firefox builds its
+# DMGs on Linux: newfs_hfs (Apple's diskdev_cmds) formats an empty HFS+
+# image, hfsplus (libdmg-hfsplus) fills it and dmg compresses it into a UDIF
+# image. Only the three binaries reach the build stage.
+FROM mcr.microsoft.com/devcontainers/base:trixie AS dmg-tools
+
+ARG LIBDMG_HFSPLUS_COMMIT=fa1f1561cad074f5bd75811d3914a4d6191679e1
+ARG DISKDEV_CMDS_VERSION=540.1.linux3
+ARG DISKDEV_CMDS_URL=https://src.fedoraproject.org/repo/pkgs/hfsplus-tools/diskdev_cmds-540.1.linux3.tar.gz/0435afc389b919027b69616ad1b05709/diskdev_cmds-540.1.linux3.tar.gz
+ARG DISKDEV_CMDS_SHA256=b01b203a97f9a3bf36a027c13ddfc59292730552e62722d690d33bd5c24f5497
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential cmake curl ca-certificates git \
+    zlib1g-dev libbz2-dev libssl-dev uuid-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# diskdev_cmds: sys/sysctl.h is gone from glibc and unused on Linux; its
+# top Makefile wants clang for the blocks runtime of fsck_hfs, newfs_hfs
+# alone builds with gcc.
+RUN set -eux; \
+    mkdir -p /src /out; cd /src; \
+    git init -q libdmg; \
+    git -C libdmg fetch -q --depth 1 https://github.com/mozilla/libdmg-hfsplus.git "${LIBDMG_HFSPLUS_COMMIT}"; \
+    git -C libdmg checkout -q FETCH_HEAD; \
+    cmake -S libdmg -B libdmg/build -DCMAKE_BUILD_TYPE=Release; \
+    make -C libdmg/build -j"$(nproc)" dmg-bin hfsplus; \
+    install -m 0755 libdmg/build/dmg/dmg libdmg/build/hfs/hfsplus /out/; \
+    curl -fsSL -H 'Accept: application/octet-stream' -o diskdev.tgz "${DISKDEV_CMDS_URL}"; \
+    echo "${DISKDEV_CMDS_SHA256}  diskdev.tgz" | sha256sum -c -; \
+    tar -xzf diskdev.tgz; \
+    cd "diskdev_cmds-${DISKDEV_CMDS_VERSION}"; \
+    grep -rl sysctl.h . | xargs sed -i /sysctl.h/d; \
+    make -C newfs_hfs.tproj -f Makefile.lnx CC=gcc \
+    CFLAGS="-O2 -I$PWD/include -D_FILE_OFFSET_BITS=64 -DLINUX=1 -DBSD=1 -DDEBUG_BUILD=0 -DVERSION=\\\"${DISKDEV_CMDS_VERSION}\\\""; \
+    install -m 0755 newfs_hfs.tproj/newfs_hfs /out/
+
 FROM mcr.microsoft.com/devcontainers/base:trixie AS build
 
 ARG GO_VERSION=1.27.5
@@ -29,6 +67,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     podman passt uidmap fuse-overlayfs catatonit \
     && rm -rf /var/lib/apt/lists/*
 
+COPY --from=dmg-tools /out/ /usr/local/bin/
 COPY containers.conf /etc/containers/containers.conf.d/50-shellight.conf
 COPY --chmod=0755 crun-no-hostname /usr/local/bin/crun-no-hostname
 # newuidmap/newgidmap with file caps instead of setuid root (as in

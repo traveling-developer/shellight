@@ -76,10 +76,10 @@
 
 ## Install
 
-Download the zip of the
+Download the DMG of the
 [latest release](https://github.com/traveling-developer/shellight/releases/latest)
-(macOS 27, Apple silicon), unzip it and move `shellight.app` to
-`/Applications`.
+(macOS 27, Apple silicon), open it and drag `shellight.app` onto
+`Applications`.
 
 shellight is not notarized by Apple yet. Allow the first start under System
 Settings → Privacy & Security → "Open Anyway".
@@ -109,6 +109,7 @@ Everything builds inside the devcontainer:
 ```sh
 task check   # lint and tests
 task app     # build/bin/shellight.app, ad hoc signed
+task dmg     # build/bin/shellight.dmg with that app
 ```
 
 To release, add the notes in `docs/releases/X.Y.Z.md` on `main` and push the
