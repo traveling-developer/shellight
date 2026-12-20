@@ -4,6 +4,7 @@ tmp_old/
 # Build output and the Task checksum cache
 /build/bin/
 /build/release/
+/build/site/
 /.task/
 
 # Frontend: npm packages, generated bindings, build output (dist keeps a

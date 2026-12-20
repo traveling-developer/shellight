@@ -60,10 +60,17 @@ built app.
   without `lifetest` (`lifecycle`), the shell test without a Ready sandbox
   (`propose`); it pins the host key under
   `.dev/test-gateway/cli-config/openshell/known_hosts/`
+- `task site`: assemble the landing page (`site/` plus `docs/screenshots`
+  and `docs/logo.png`) into `build/site/`; `task site:serve` serves it on
+  port 8000. `.github/workflows/pages.yml` deploys it to GitHub Pages
+  (shellight.menzel.sh) on push to main. Keep its texts in line with the
+  README and the release notes, and its JSON-LD with the visible FAQ
 - OpenShell upgrade: the SDK in `go.mod`, `OPENSHELL_VERSION` and its
   checksums in `.devcontainer/Dockerfile` and `GATEWAY_IMAGE` (with digest) in
   `scripts/test-gateway.sh` move together; then `down`, `up`, `propose`. `up`
-  refuses a gateway container from another image
+  refuses a gateway container from another image. The required CLI version
+  ("openshell CLI 0.1.x or newer") moves with them: README, `site/index.html`
+  (visible text and JSON-LD) and `site/llms.txt`
 
 Host check: the user quits the running shellight, double-clicks
 `build/bin/shellight.app` on the Mac and reports back. The menu shows the

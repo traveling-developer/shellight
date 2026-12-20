@@ -1,0 +1,20 @@
+# shellight
+
+> shellight is a free, open-source (MIT) macOS menu bar app and dashboard for OpenShell (https://github.com/ai-openshell/openshell). It is a companion to the openshell CLI: it follows the CLI's active gateway, shows the gateway and sandboxes at a glance, notifies about new policy proposals and lets the user approve or reject them, stop, start and restart sandboxes and follow their logs.
+
+- Version: 0.1.0 (beta), macOS 27 on Apple silicon; Linux and Windows planned
+- Requires: openshell CLI 0.1.12 or newer with a gateway in auth mode mtls, plaintext or none
+- Local only: talks only to the gateway the CLI is set up for; no account, no cloud service, no telemetry
+- Not affiliated with the OpenShell project or NVIDIA
+
+## Terms
+
+- Policy proposal: a pending suggestion to allow something a sandbox's policy blocked; the user approves or rejects it
+- Denial: a single connection or action the policy blocked
+
+## Links
+
+- [Website](https://shellight.menzel.sh/)
+- [Source code](https://github.com/traveling-developer/shellight)
+- [Latest release](https://github.com/traveling-developer/shellight/releases/latest)
+- [README](https://github.com/traveling-developer/shellight/blob/main/README.md)

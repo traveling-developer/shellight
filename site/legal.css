@@ -1,0 +1,43 @@
+/* Shared style of the imprint and privacy pages; palette as in index.html */
+@font-face {
+  font-family: "Schibsted Grotesk";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/fonts/schibsted-grotesk-latin.woff2") format("woff2");
+}
+:root {
+  --paper: #FAFBF8; --ink: #1C1E1A; --body: #4F5449; --muted: #6B6F66; --line: #E2E5DD;
+  --link: #3E6B00; --link-hover: #2A4A00; --accent: #B8E62A;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1B1D21; --ink: #ECEEF2; --body: #D3D6DD; --muted: #9EA3AD; --line: #32363D;
+    --link: #C6EE5A; --link-hover: #DDF79A;
+    color-scheme: dark;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 1.0625rem/1.6 "Schibsted Grotesk", "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+a { color: var(--link); text-underline-offset: 0.18em; overflow-wrap: anywhere; }
+a:hover { color: var(--link-hover); }
+a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.wrap { width: min(100% - 2.5rem, 44rem); margin-inline: auto; }
+.top { padding-block: 1.25rem; }
+.brand { display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 800; font-size: 1.2rem; color: var(--ink); text-decoration: none; }
+.brand:hover { color: var(--ink); }
+main { padding-block: 2rem 4rem; }
+h1 { font-size: clamp(2rem, 5vw, 2.8rem); line-height: 1.05; letter-spacing: -0.03em; margin: 0 0 0.4rem; }
+h2 { font-size: 1.3rem; letter-spacing: -0.01em; margin: 2.5rem 0 0.5rem; }
+h3 { font-size: 1.05rem; margin: 1.5rem 0 0.3rem; }
+p, li { color: var(--body); }
+p { margin: 0 0 0.9rem; }
+ul { padding-left: 1.2rem; margin: 0 0 0.9rem; }
+address { font-style: normal; color: var(--body); margin: 0 0 0.9rem; }
+.sub { color: var(--muted); margin-bottom: 2rem; }
+footer { border-top: 1px solid var(--line); padding-block: 2rem 3rem; color: var(--muted); font-size: 0.92rem; }
+footer .links { display: flex; flex-wrap: wrap; gap: 1.25rem; }

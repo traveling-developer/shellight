@@ -80,7 +80,7 @@ Download the zip of the
 shellight is not notarized by Apple yet. Allow the first start under System
 Settings → Privacy & Security → "Open Anyway".
 
-**Requires** an installed and configured `openshell` CLI, version 0.1.11 or
+**Requires** an installed and configured `openshell` CLI, version 0.1.12 or
 newer. shellight follows the CLI's active gateway (auth mode mtls, plaintext
 or none).
 

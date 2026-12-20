@@ -70,6 +70,17 @@ tasks:
       - npx playwright install --only-shell --no-progress chromium
       - node screenshots/shoot.mjs
 
+  site:
+    desc: Assemble the landing page into build/site (site/ plus screenshots and logo)
+    cmds:
+      - scripts/site.sh
+
+  site:serve:
+    desc: Serve build/site on http://localhost:8000
+    deps: [site]
+    cmds:
+      - python3 -m http.server 8000 -d build/site
+
   frontend:build:
     desc: Build the dashboard frontend into frontend/dist (embedded in the app)
     deps: [frontend:deps, frontend:bindings]

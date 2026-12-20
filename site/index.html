@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>shellight – Menu bar app and dashboard for OpenShell</title>
+<meta name="description" content="Free, open-source macOS menu bar app and dashboard for OpenShell. See your gateway and sandboxes at a glance and approve or reject policy proposals with one click.">
+<link rel="canonical" href="https://shellight.menzel.sh/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#FAFBF8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1B1D21" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/logo.png">
+<link rel="preload" href="/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+
+<!-- Open Graph / social -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="shellight">
+<meta property="og:url" content="https://shellight.menzel.sh/">
+<meta property="og:title" content="shellight – Menu bar app and dashboard for OpenShell">
+<meta property="og:description" content="See your OpenShell gateway and sandboxes at a glance, get notified about new policy proposals and approve or reject them with one click. Free and open source.">
+<meta property="og:image" content="https://shellight.menzel.sh/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The shellight dashboard next to its menu bar menu">
+<meta name="twitter:card" content="summary_large_image">
+
+<!-- Structured data: keep in sync with the visible page (features, FAQ) -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://shellight.menzel.sh/#app",
+      "name": "shellight",
+      "description": "shellight is a free, open-source macOS menu bar app and dashboard for OpenShell. It shows the OpenShell gateway and sandboxes at a glance, notifies about new policy proposals and lets you approve or reject them, stop, start and restart sandboxes and follow their logs.",
+      "url": "https://shellight.menzel.sh/",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "macOS",
+      "softwareVersion": "0.1.0",
+      "softwareRequirements": "openshell CLI 0.1.12 or newer",
+      "downloadUrl": "https://github.com/traveling-developer/shellight/releases/latest",
+      "screenshot": "https://shellight.menzel.sh/screenshots/overview-light.png",
+      "license": "https://opensource.org/licenses/MIT",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "author": { "@id": "https://shellight.menzel.sh/#christoph-menzel" },
+      "codeRepository": "https://github.com/traveling-developer/shellight"
+    },
+    {
+      "@type": "Person",
+      "@id": "https://shellight.menzel.sh/#christoph-menzel",
+      "name": "Christoph Menzel",
+      "description": "Security practitioner and software engineer, working in IT since 2004. Builds security practices covering application, AI and infrastructure security. Author of shellight.",
+      "knowsAbout": ["Application security", "AI security", "Infrastructure security", "AI agent sandboxing", "OpenShell"],
+      "url": "https://shellight.menzel.sh/#maker",
+      "image": "https://shellight.menzel.sh/christoph-menzel.jpg",
+      "sameAs": ["https://menzel.sh/", "https://github.com/traveling-developer"]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        { "@type": "Question", "name": "What is shellight?", "acceptedAnswer": { "@type": "Answer", "text": "shellight is a free, open-source menu bar app and dashboard for OpenShell. It shows your gateway and sandboxes at a glance, notifies you about new policy proposals and lets you approve or reject them, stop, start and restart sandboxes and follow their logs." } },
+        { "@type": "Question", "name": "Does shellight replace the openshell CLI?", "acceptedAnswer": { "@type": "Answer", "text": "No. shellight is a companion to the CLI and needs it: it follows the CLI's active gateway. Creating and deleting sandboxes, setting up providers and editing policy rules stay in the CLI." } },
+        { "@type": "Question", "name": "What do I need to use shellight?", "acceptedAnswer": { "@type": "Answer", "text": "A Mac with Apple silicon running macOS 27, and the openshell CLI 0.1.12 or newer, set up with a gateway. shellight supports the auth modes mtls, plaintext and none." } },
+        { "@type": "Question", "name": "Why does macOS block shellight on the first start?", "acceptedAnswer": { "@type": "Answer", "text": "shellight is not notarized by Apple yet. Allow the first start under System Settings, Privacy & Security, Open Anyway." } },
+        { "@type": "Question", "name": "What is a policy proposal?", "acceptedAnswer": { "@type": "Answer", "text": "When a sandbox's policy blocks something, OpenShell can suggest a rule that would allow it. That suggestion is a policy proposal. shellight notifies you about new ones and lets you approve or reject them, with an optional note to the agent." } },
+        { "@type": "Question", "name": "Does shellight send my data anywhere?", "acceptedAnswer": { "@type": "Answer", "text": "No. shellight only talks to the gateway your openshell CLI is set up for. There is no account, no cloud service and no telemetry." } },
+        { "@type": "Question", "name": "Is shellight free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. shellight is free and open source under the MIT license." } },
+        { "@type": "Question", "name": "Which platforms does shellight support?", "acceptedAnswer": { "@type": "Answer", "text": "macOS on Apple silicon for now. Linux and Windows are planned." } },
+        { "@type": "Question", "name": "Is shellight an official OpenShell or NVIDIA product?", "acceptedAnswer": { "@type": "Answer", "text": "No. shellight is an independent open-source project. It is not affiliated with, endorsed by or sponsored by the OpenShell project or NVIDIA." } }
+      ]
+    }
+  ]
+}
+</script>
+
+<style>
+@font-face {
+  font-family: "Schibsted Grotesk";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/fonts/schibsted-grotesk-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Palette: the app's (docs/design/README.md), light "Chartreuse", dark "Slate" */
+:root {
+  --paper: #FAFBF8;
+  --surface: #FFFFFF;
+  --ink: #1C1E1A;
+  --muted: #6B6F66;
+  --subtitle: #4F5449;
+  --body: #4F5449;
+  --line: #E2E5DD;
+  --border: #D5D9CF;
+  --desk: #DCE0D6;
+  --accent: #B8E62A;
+  --on-accent: #161A12;
+  --link: #3E6B00;
+  --link-hover: #2A4A00;
+  --card: #EEF8CC;
+  --card-border: #D3EC85;
+  --ok: #3E6B00;
+  --busy: #B4560B;
+  --error: #C4321F;
+  --stopped: #8A8F86;
+  /* native macOS menu, notification and window chrome */
+  --menu: rgba(246, 246, 244, 0.9);
+  --menu-line: rgba(28, 30, 26, 0.12);
+  --menu-dim: rgba(28, 30, 26, 0.45);
+  --menubar: rgba(250, 251, 248, 0.82);
+  --glyph: #111111;
+  --tray-ok: #8DC21A;
+  --shadow: rgba(20, 26, 16, 0.32);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1B1D21;
+    --surface: #202227;
+    --ink: #ECEEF2;
+    --muted: #9EA3AD;
+    --subtitle: #B5BAC4;
+    --body: #D3D6DD;
+    --line: #32363D;
+    --border: #474C55;
+    --desk: #0F1114;
+    --link: #C6EE5A;
+    --link-hover: #DDF79A;
+    --card: #313922;
+    --card-border: #4A5924;
+    --ok: #C6EE5A;
+    --busy: #F2B84B;
+    --error: #FF7A66;
+    --menu: rgba(40, 42, 46, 0.9);
+    --menu-line: rgba(236, 238, 242, 0.12);
+    --menu-dim: rgba(236, 238, 242, 0.45);
+    --menubar: rgba(30, 32, 36, 0.82);
+    --glyph: #FFFFFF;
+    --tray-ok: #B8E62A;
+    --shadow: rgba(0, 0, 0, 0.55);
+    color-scheme: dark;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Schibsted Grotesk", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+a { color: var(--link); text-underline-offset: 0.18em; }
+a:hover { color: var(--link-hover); }
+a:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px;
+}
+img, svg { max-width: 100%; height: auto; }
+code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.9em; }
+
+.wrap { width: min(100% - 2.5rem, 70rem); margin-inline: auto; }
+.prose { max-width: 40rem; }
+.muted { color: var(--muted); }
+
+/* Header */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 1.25rem; }
+.brand { display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 800; font-size: 1.2rem; color: var(--ink); text-decoration: none; letter-spacing: -0.01em; }
+.brand:hover { color: var(--ink); }
+.brand img { width: 30px; height: 30px; }
+.top nav { display: flex; gap: 1.25rem; }
+.top nav a { color: var(--ink); text-decoration: none; font-weight: 500; }
+.top nav a:hover { text-decoration: underline; }
+@media (max-width: 479px) { .top nav .opt { display: none; } }
+
+/* Hero */
+.hero { padding-block: clamp(2rem, 6vw, 4.5rem) 0; }
+.status {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  font-weight: 500; color: var(--muted); margin: 0 0 1.25rem;
+}
+.lamp { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); flex: none; }
+h1 {
+  font-size: clamp(2.5rem, 7vw, 5.2rem);
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+  font-weight: 800;
+  margin: 0;
+  max-width: 14ch;
+}
+.lede { font-size: clamp(1.15rem, 2.2vw, 1.35rem); line-height: 1.45; max-width: 38rem; margin: 1.5rem 0 2rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.btn {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.8rem 1.3rem; border-radius: 10px; font-weight: 700; text-decoration: none;
+  border: 1px solid var(--border); color: var(--ink); background: var(--surface);
+}
+.btn:hover { color: var(--ink); border-color: var(--ink); }
+.btn-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.btn-primary:hover { color: var(--on-accent); border-color: var(--accent); filter: brightness(0.95); }
+.btn svg { width: 1.1em; height: 1.1em; flex: none; }
+.hint { color: var(--muted); font-size: 0.95rem; margin: 1rem 0 0; }
+
+/* Desktop: window with a real screenshot, the native menu and a notification (CSS) */
+.desk {
+  margin-top: clamp(2.5rem, 6vw, 4rem);
+  background:
+    radial-gradient(120% 90% at 85% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
+    var(--desk);
+  border-radius: 18px;
+  position: relative;
+  overflow: hidden;
+  padding: 44px clamp(10px, 4%, 48px) 104px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.menubar {
+  position: absolute; inset: 0 0 auto 0;
+  display: flex; justify-content: flex-end; align-items: center; gap: 1.1rem;
+  height: 28px; padding-inline: 14px;
+  background: var(--menubar); border-bottom: 1px solid var(--menu-line);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  color: var(--ink); font-weight: 500;
+}
+.menubar .tray {
+  display: inline-grid; place-items: center;
+  width: 30px; height: 22px; border-radius: 5px; background: var(--menu-line);
+}
+.menubar .tray svg { width: 18px; height: 18px; color: var(--glyph); }
+.menubar .extra { display: none; white-space: nowrap; }
+@media (min-width: 640px) { .menubar .extra { display: inline; } }
+
+.window {
+  width: min(100%, 760px);
+  border-radius: 12px; overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--menu-line), 0 28px 60px -18px var(--shadow);
+}
+.window .bar { height: 28px; display: flex; align-items: center; gap: 7px; padding-inline: 11px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.window .bar i { width: 11px; height: 11px; border-radius: 50%; background: var(--line); }
+.window img { display: block; width: 100%; }
+
+.menu {
+  position: absolute; top: 33px; right: clamp(8px, 7%, 120px);
+  width: max-content; max-width: calc(100% - 16px);
+  background: var(--menu); color: var(--ink);
+  border: 1px solid var(--menu-line); border-radius: 10px;
+  padding: 5px; backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+  box-shadow: 0 18px 40px -12px var(--shadow);
+}
+.menu .row { display: flex; align-items: center; gap: 7px; padding: 3px 9px; border-radius: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu .row.hi { background: var(--accent); color: var(--on-accent); }
+.menu .dim { color: var(--menu-dim); }
+.menu .sep { height: 1px; background: var(--menu-line); margin: 5px 9px; }
+.menu kbd { margin-left: auto; font: inherit; color: var(--menu-dim); }
+
+/* status shapes, as in the app */
+.shape { width: 9px; height: 9px; flex: none; display: inline-block; }
+.shape.ok { border-radius: 50%; background: var(--ok); }
+.shape.busy { border-radius: 50%; border: 1.5px dashed var(--busy); }
+.shape.error { background: var(--error); clip-path: polygon(50% 5%, 100% 95%, 0 95%); }
+.shape.stopped { border-radius: 2px; background: var(--stopped); transform: scale(0.85); }
+
+.toast {
+  position: absolute; bottom: 16px; right: 16px;
+  width: min(340px, calc(100% - 32px));
+  background: var(--menu); color: var(--ink);
+  border: 1px solid var(--menu-line); border-radius: 14px;
+  padding: 11px 13px; display: flex; gap: 10px; align-items: flex-start;
+  backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+  box-shadow: 0 18px 40px -14px var(--shadow);
+  animation: toast-in 520ms cubic-bezier(.2,.8,.2,1) 1.1s both;
+}
+.toast img { width: 32px; height: 32px; flex: none; }
+.toast div { min-width: 0; flex: 1; }
+.toast b { display: block; font-weight: 600; }
+.toast p { margin: 1px 0 0; }
+.toast small { color: var(--menu-dim); float: right; font-size: 11.5px; margin-left: 0.5rem; }
+@keyframes toast-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* Narrow screens: the menu sits on the window, the notification below it */
+@media (max-width: 719px) {
+  .desk { min-height: 520px; }
+  .menu { right: 8px; top: 60px; font-size: 12px; }
+}
+.desk-note { color: var(--muted); font-size: 0.9rem; margin: 0.75rem 0 0; }
+
+/* Sections */
+section { padding-block: clamp(3rem, 8vw, 5.5rem); border-top: 1px solid var(--line); }
+.hero, .desk-section { border-top: 0; }
+.desk-section { padding-top: 0; }
+h2 { font-size: clamp(1.8rem, 4vw, 2.6rem); line-height: 1.05; letter-spacing: -0.025em; font-weight: 800; margin: 0 0 1rem; max-width: 22ch; }
+h3 { font-size: 1.15rem; line-height: 1.25; margin: 0 0 0.35rem; font-weight: 700; }
+p { margin: 0 0 1rem; }
+
+.split { display: grid; gap: 2rem; }
+@media (min-width: 860px) { .split { grid-template-columns: 5fr 7fr; gap: 4rem; } }
+
+.features { display: grid; gap: 2rem 3rem; margin: 2rem 0 0; }
+@media (min-width: 640px) { .features { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 960px) { .features { grid-template-columns: 1fr 1fr 1fr; } }
+.features div { border-left: 3px solid var(--accent); padding-left: 1rem; }
+.features dt { font-weight: 700; font-size: 1.15rem; margin-bottom: 0.3rem; }
+.features dd { margin: 0; color: var(--body); }
+
+.gallery { display: grid; gap: 2rem; margin: 2rem 0 0; padding: 0; list-style: none; }
+@media (min-width: 760px) { .gallery { grid-template-columns: 1fr 1fr; gap: 2.5rem 2rem; } }
+.gallery figure { margin: 0; }
+.gallery img {
+  display: block; width: 100%; border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--line), 0 18px 36px -24px var(--shadow);
+}
+.gallery figcaption { margin-top: 0.8rem; color: var(--muted); }
+.gallery figcaption b { color: var(--ink); display: block; }
+
+.table-wrap { overflow-x: auto; margin-top: 1.5rem; }
+table { width: 100%; min-width: 34rem; border-collapse: collapse; }
+th, td { text-align: left; padding: 0.85rem 1rem 0.85rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+thead th { font-weight: 700; }
+tbody th { font-weight: 500; }
+td:last-child { font-weight: 600; }
+
+.checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 1.1rem; }
+.checks li { padding-left: 1.6rem; position: relative; }
+.checks li::before { content: ""; position: absolute; left: 0; top: 0.5em; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--ink); }
+.checks b { display: block; }
+
+.steps { counter-reset: step; list-style: none; padding: 0; margin: 0; display: grid; gap: 1.25rem; }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 2.25rem 1fr; gap: 0.75rem; }
+.steps li::before {
+  content: counter(step); display: grid; place-items: center;
+  width: 2rem; height: 2rem; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); font-weight: 800;
+}
+.steps p { margin: 0.2rem 0 0; color: var(--muted); }
+.req { margin-top: 2rem; padding: 1.1rem 1.25rem; border-radius: 12px; background: var(--card); border: 1px solid var(--card-border); }
+.req p:last-child { margin-bottom: 0; }
+
+.road { list-style: none; padding: 0; margin: 0; display: grid; }
+.road li { display: grid; grid-template-columns: 6.5rem 1fr; gap: 1rem; padding: 1.1rem 0; border-bottom: 1px solid var(--line); }
+.road li:first-child { border-top: 1px solid var(--line); }
+.road .when { font-weight: 700; display: flex; align-items: flex-start; gap: 0.5rem; }
+.road .when .lamp { margin-top: 0.45rem; }
+.road .later .lamp { background: transparent; box-shadow: inset 0 0 0 2px var(--muted); }
+.road p { margin: 0; color: var(--muted); }
+.road h3 { margin-bottom: 0.2rem; }
+
+.faq details { border-bottom: 1px solid var(--line); }
+.faq details:first-of-type { border-top: 1px solid var(--line); }
+.faq summary { cursor: pointer; padding: 1.05rem 2rem 1.05rem 0; font-weight: 700; font-size: 1.1rem; list-style: none; position: relative; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; position: absolute; right: 0.25rem; top: 0.9rem; font-weight: 400; font-size: 1.4rem; color: var(--muted); }
+.faq details[open] summary::after { content: "–"; }
+.faq details p { color: var(--body); max-width: 40rem; padding-bottom: 1.1rem; margin: 0; }
+
+/* Maker */
+.maker { display: grid; gap: 1.75rem; align-items: center; }
+@media (min-width: 760px) { .maker { grid-template-columns: 18rem 1fr; gap: 3rem; } }
+.portrait {
+  display: block; width: 100%; max-width: 18rem; height: auto; border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--menu-line), 0 24px 50px -18px var(--shadow);
+}
+.maker p { max-width: 40rem; }
+.maker-links { display: flex; flex-wrap: wrap; gap: 1.25rem; margin: 0; padding: 0; list-style: none; font-weight: 600; }
+
+.cta-end h2 { max-width: 18ch; }
+
+footer { border-top: 1px solid var(--line); padding-block: 2rem 3rem; color: var(--muted); font-size: 0.92rem; }
+footer p { max-width: 46rem; }
+footer .links { display: flex; flex-wrap: wrap; gap: 1.25rem; margin-bottom: 1rem; }
+footer a { color: var(--muted); }
+footer a:hover { color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header class="wrap top">
+  <a class="brand" href="/" aria-label="shellight home">
+    <img src="/favicon.svg" alt="" width="30" height="30">
+    shellight
+  </a>
+  <nav aria-label="Main">
+    <a class="opt" href="#features">Features</a>
+    <a class="opt" href="#install">Install</a>
+    <a href="https://github.com/traveling-developer/shellight">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="wrap hero" aria-labelledby="title">
+    <p class="status"><span class="lamp" aria-hidden="true"></span>Version 0.1.0 · beta · macOS on Apple silicon</p>
+    <h1 id="title">Your OpenShell sandboxes, in the menu bar</h1>
+    <p class="lede">shellight is a free, open-source menu bar app and dashboard for <a href="https://github.com/ai-openshell/openshell">OpenShell</a>. See your gateway and sandboxes at a glance, get notified when an agent needs a new rule, and approve or reject it with one click.</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/traveling-developer/shellight/releases/latest">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Download for macOS
+      </a>
+      <a class="btn" href="https://github.com/traveling-developer/shellight">View on GitHub</a>
+    </div>
+    <p class="hint">Free and open source (MIT). Needs the <code>openshell</code> CLI 0.1.12 or newer. <a href="#install">How to install</a></p>
+  </section>
+
+  <div class="wrap desk-section">
+    <figure style="margin:0">
+      <div class="desk" role="img" aria-label="The shellight dashboard window shows sandbox octopus with four policy proposals waiting. Above it, the shellight menu in the macOS menu bar lists the gateway, five sandboxes with their phase and two port forwards. A notification says that sandbox nautilus has a new policy proposal for registry.npmjs.org:443.">
+        <div class="menubar" aria-hidden="true">
+          <span class="extra">100%</span>
+          <span class="tray">
+            <svg viewBox="0 0 18 18"><rect x="1.5" y="3" width="15" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.8 6.5 7 8.7 4.8 10.9M8.5 11.5h2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="14.2" cy="13" r="3.4" fill="var(--tray-ok)" stroke="var(--menubar)" stroke-width="1.2"/></svg>
+          </span>
+          <span class="extra">Sun 20 Dec</span>
+          <span>09:41</span>
+        </div>
+        <div class="window" aria-hidden="true">
+          <div class="bar"><i></i><i></i><i></i></div>
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="/screenshots/overview-dark.png">
+            <img src="/screenshots/overview-light.png" alt="" width="1800" height="1200" fetchpriority="high">
+          </picture>
+        </div>
+        <!-- texts as in cmd/shellight/menu.go -->
+        <div class="menu" aria-hidden="true">
+          <div class="row dim"><span class="shape ok"></span>Gateway: lighthouse · Healthy · v0.1.12</div>
+          <div class="sep"></div>
+          <div class="row dim">Sandboxes</div>
+          <div class="row"><span class="shape ok"></span>octopus — Ready</div>
+          <div class="row"><span class="shape ok"></span>nautilus — Ready</div>
+          <div class="row"><span class="shape stopped"></span>hermit-crab — Stopped</div>
+          <div class="row"><span class="shape busy"></span>hatchling — Provisioning</div>
+          <div class="row"><span class="shape error"></span>pufferfish — Error</div>
+          <div class="sep"></div>
+          <div class="row dim">Port forwards</div>
+          <div class="row">localhost:5173 — octopus</div>
+          <div class="row">localhost:6006 — octopus</div>
+          <div class="sep"></div>
+          <div class="row hi">Open dashboard…</div>
+          <div class="row dim">shellight 0.1.0</div>
+          <div class="row">Quit shellight<kbd>⌘Q</kbd></div>
+        </div>
+        <!-- texts as in cmd/shellight/notify.go -->
+        <div class="toast" aria-hidden="true">
+          <img src="/favicon.svg" alt="" width="32" height="32">
+          <div>
+            <small>now</small>
+            <b>nautilus: new policy proposal</b>
+            <p>registry.npmjs.org:443</p>
+          </div>
+        </div>
+      </div>
+      <figcaption class="desk-note">The dashboard is a real screenshot with sample data. Menu and notification are native macOS; this is a drawing of them.</figcaption>
+    </figure>
+  </div>
+
+  <section class="wrap" aria-labelledby="why">
+    <div class="split">
+      <div>
+        <h2 id="why">Your agents run in sandboxes. Now you can see them.</h2>
+      </div>
+      <div class="prose">
+        <p>OpenShell runs AI agents like Claude Code, Codex or OpenCode in sandboxes, with a policy that decides what they may reach. That’s the right default. But when the policy blocks something, the agent stalls, and you only find out if you watch the logs or check <code>openshell term</code>.</p>
+        <p>shellight puts OpenShell where you already look. One dot in the menu bar tells you whether the gateway and your sandboxes are fine. A notification tells you when a sandbox has a new policy proposal. One click opens the dashboard, where you approve or reject it and get the agent going again.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" id="features" aria-labelledby="features-title">
+    <h2 id="features-title">What shellight does</h2>
+    <dl class="features">
+      <div><dt>Status in the menu bar</dt><dd>Gateway health and version, every sandbox with its phase, and your running port forwards. A click opens a forward in the browser.</dd></div>
+      <div><dt>Notifications</dt><dd>A native macOS notification for new policy proposals, bundled per sandbox, and for sandboxes that fail or disappear. A click opens the matching tab.</dd></div>
+      <div><dt>Policy proposals</dt><dd>Grouped by destination, with hits and rationale. Approve, reject with a note to the agent, or revoke an approved one.</dd></div>
+      <div><dt>Sandbox lifecycle</dt><dd>Stop, start and restart a sandbox, stop a port forward, and open a shell in the sandbox with one click.</dd></div>
+      <div><dt>Logs and policy</dt><dd>Follow a sandbox’s logs with line details, and read its effective policy, with where each rule came from.</dd></div>
+      <div><dt>Workspaces and gateway</dt><dd>Sandboxes grouped by workspace, providers and provider profiles, credential expiry and gateway details.</dd></div>
+    </dl>
+
+    <ul class="gallery">
+      <li><figure>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/screenshots/proposals-dark.png">
+          <img src="/screenshots/proposals-light.png" alt="Proposals tab: policy proposals grouped by destination, with hits, last seen and Approve and Reject buttons" width="1800" height="1200" loading="lazy">
+        </picture>
+        <figcaption><b>Policy proposals</b>Decide what your agent may reach, one destination at a time.</figcaption>
+      </figure></li>
+      <li><figure>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/screenshots/logs-dark.png">
+          <img src="/screenshots/logs-light.png" alt="Logs tab: live log lines of a sandbox with details of the selected line" width="1800" height="1200" loading="lazy">
+        </picture>
+        <figcaption><b>Logs</b>Live log lines with details, including what the policy allowed or denied.</figcaption>
+      </figure></li>
+      <li><figure>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/screenshots/policy-dark.png">
+          <img src="/screenshots/policy-light.png" alt="Policy tab: the effective network rules of a sandbox and where each came from" width="1800" height="1200" loading="lazy">
+        </picture>
+        <figcaption><b>Policy</b>The effective policy of a sandbox, read-only.</figcaption>
+      </figure></li>
+      <li><figure>
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/screenshots/workspace-dark.png">
+          <img src="/screenshots/workspace-light.png" alt="Workspace view: providers with credential expiry, provider profiles and sandboxes" width="1800" height="1200" loading="lazy">
+        </picture>
+        <figcaption><b>Workspace</b>Providers, provider profiles and when credentials expire.</figcaption>
+      </figure></li>
+    </ul>
+  </section>
+
+  <section class="wrap" aria-labelledby="compare">
+    <h2 id="compare">The openshell CLI and shellight</h2>
+    <p class="prose">shellight doesn’t replace the <code>openshell</code> CLI, it needs it: it follows the CLI’s active gateway. It keeps an eye on things while you work, so you reach for the terminal only when you want to.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Task</th><th scope="col">openshell CLI</th><th scope="col">shellight</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Check gateway and sandboxes</th><td>Run a command</td><td>Glance at the menu bar</td></tr>
+          <tr><th scope="row">Notice new policy proposals</th><td>Look in <code>openshell term</code></td><td>Native notification</td></tr>
+          <tr><th scope="row">Approve or reject a proposal</th><td>In <code>openshell term</code></td><td>One click, with a note to the agent</td></tr>
+          <tr><th scope="row">Stop, start, restart a sandbox</th><td>One command each</td><td>One click</td></tr>
+          <tr><th scope="row">Follow logs</th><td>One terminal per sandbox</td><td>Logs tab with line details</td></tr>
+          <tr><th scope="row">Create sandboxes, providers, policy rules</th><td>The CLI’s job</td><td>Stays in the CLI</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="wrap" aria-labelledby="teams">
+    <div class="split">
+      <div>
+        <h2 id="teams">For teams rolling out OpenShell</h2>
+        <p class="prose muted">For security leads and platform teams who give developers sandboxed agents.</p>
+      </div>
+      <ul class="checks">
+        <li><b>Visibility on developer machines</b>Developers see what their agents try to reach, while it happens.</li>
+        <li><b>Faster policy tuning</b>Policy proposals show up where developers notice them, so missing or overly strict rules get sorted out early.</li>
+        <li><b>Local only</b>shellight talks only to the gateway the <code>openshell</code> CLI is set up for. No account, no cloud service, no telemetry.</li>
+        <li><b>Open source under MIT</b>Your security team can review every line before rollout.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="wrap" id="install" aria-labelledby="install-title">
+    <div class="split">
+      <div>
+        <h2 id="install-title">Install</h2>
+        <p class="muted">A Homebrew cask is planned. Until then, it takes three steps.</p>
+      </div>
+      <div>
+        <ol class="steps">
+          <li><div><h3>Download</h3><p>Get the zip of the <a href="https://github.com/traveling-developer/shellight/releases/latest">latest release</a> from GitHub.</p></div></li>
+          <li><div><h3>Move to Applications</h3><p>Unzip it and move <code>shellight.app</code> to <code>/Applications</code>.</p></div></li>
+          <li><div><h3>Allow the first start</h3><p>shellight is not notarized by Apple yet. Open it once, then allow it under System Settings → Privacy &amp; Security → “Open Anyway”.</p></div></li>
+        </ol>
+        <div class="req">
+          <p><b>You need</b> a Mac with Apple silicon on macOS 27, and the <code>openshell</code> CLI 0.1.12 or newer, set up with a gateway (auth mode mtls, plaintext or none).</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" aria-labelledby="roadmap">
+    <h2 id="roadmap">Roadmap</h2>
+    <ol class="road">
+      <li><span class="when"><span class="lamp" aria-hidden="true"></span>Now</span><div><h3>0.1.0 for macOS</h3><p>Menu bar, dashboard, policy proposals, sandbox lifecycle, logs, policy and notifications.</p></div></li>
+      <li class="later"><span class="when"><span class="lamp" aria-hidden="true"></span>Next</span><div><h3>Easier install</h3><p>A Homebrew cask, an update hint and start at login.</p></div></li>
+      <li class="later"><span class="when"><span class="lamp" aria-hidden="true"></span>Then</span><div><h3>Suspend and resume</h3><p>Pause a sandbox and pick it up later, where the gateway supports it.</p></div></li>
+      <li class="later"><span class="when"><span class="lamp" aria-hidden="true"></span>Later</span><div><h3>Linux and Windows</h3><p>The same companion, on the other desktops.</p></div></li>
+    </ol>
+  </section>
+
+  <section class="wrap faq" id="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">Questions and answers</h2>
+    <details><summary>What is shellight?</summary><p>shellight is a free, open-source menu bar app and dashboard for OpenShell. It shows your gateway and sandboxes at a glance, notifies you about new policy proposals and lets you approve or reject them, stop, start and restart sandboxes and follow their logs.</p></details>
+    <details><summary>Does shellight replace the openshell CLI?</summary><p>No. shellight is a companion to the CLI and needs it: it follows the CLI’s active gateway. Creating and deleting sandboxes, setting up providers and editing policy rules stay in the CLI.</p></details>
+    <details><summary>What do I need to use shellight?</summary><p>A Mac with Apple silicon running macOS 27, and the openshell CLI 0.1.12 or newer, set up with a gateway. shellight supports the auth modes mtls, plaintext and none.</p></details>
+    <details><summary>Why does macOS block shellight on the first start?</summary><p>shellight is not notarized by Apple yet. Allow the first start under System Settings, Privacy &amp; Security, Open Anyway.</p></details>
+    <details><summary>What is a policy proposal?</summary><p>When a sandbox’s policy blocks something, OpenShell can suggest a rule that would allow it. That suggestion is a policy proposal. shellight notifies you about new ones and lets you approve or reject them, with an optional note to the agent.</p></details>
+    <details><summary>Does shellight send my data anywhere?</summary><p>No. shellight only talks to the gateway your openshell CLI is set up for. There is no account, no cloud service and no telemetry.</p></details>
+    <details><summary>Is shellight free?</summary><p>Yes. shellight is free and open source under the MIT license.</p></details>
+    <details><summary>Which platforms does shellight support?</summary><p>macOS on Apple silicon for now. Linux and Windows are planned.</p></details>
+    <details><summary>Is shellight an official OpenShell or NVIDIA product?</summary><p>No. shellight is an independent open-source project. It is not affiliated with, endorsed by or sponsored by the OpenShell project or NVIDIA.</p></details>
+  </section>
+
+  <section class="wrap" id="maker" aria-labelledby="maker-title">
+    <div class="maker">
+      <img class="portrait" src="/christoph-menzel.jpg" alt="Christoph Menzel" width="768" height="740" loading="lazy">
+      <div>
+        <h2 id="maker-title">Who builds shellight</h2>
+        <p>I’m Christoph. I’ve worked in IT since 2004, started as a software engineer and moved into security and leadership. Today I build security practices covering application, AI and infrastructure security. I built shellight because I run my own coding agents in OpenShell sandboxes and wanted to see what they do without watching logs.</p>
+        <p>shellight is a personal open-source project. Bug reports, ideas and pull requests are welcome on GitHub.</p>
+        <ul class="maker-links">
+          <li><a href="https://menzel.sh/" rel="me">Website</a></li>
+          <li><a href="https://github.com/traveling-developer" rel="me">GitHub</a></li>
+          <!-- TODO: LinkedIn, also in the JSON-LD sameAs above -->
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap cta-end" aria-labelledby="end">
+    <h2 id="end">See what your agents are up to.</h2>
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/traveling-developer/shellight/releases/latest">Download for macOS</a>
+      <a class="btn" href="https://github.com/traveling-developer/shellight">Star on GitHub</a>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <div class="links">
+    <a href="https://github.com/traveling-developer/shellight">GitHub</a>
+    <a href="https://github.com/traveling-developer/shellight/releases">Releases</a>
+    <a href="https://github.com/traveling-developer/shellight/issues">Issues</a>
+    <a href="/llms.txt">llms.txt</a>
+    <a href="/imprint/">Imprint</a>
+    <a href="/privacy/">Privacy</a>
+  </div>
+  <p>shellight is an independent open-source project by Christoph, released under the MIT license. It is not affiliated with, endorsed by or sponsored by the OpenShell project or NVIDIA Corporation. NVIDIA is a trademark of NVIDIA Corporation.</p>
+</footer>
+
+</body>
+</html>

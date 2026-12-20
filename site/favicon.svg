@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
+  <!-- the app icon (docs/logo.png) as a vector -->
+  <rect x="100" y="100" width="824" height="824" rx="180" fill="#1E201B"/>
+  <rect x="264" y="319" width="462" height="350" rx="62" fill="none" stroke="#FFFFFF" stroke-width="42"/>
+  <path d="M340 408 L418 486 L340 564 M470 578 H555" fill="none" stroke="#FFFFFF" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="683" cy="627" r="118" fill="#1E201B"/>
+  <circle cx="683" cy="627" r="98" fill="#B8E62A"/>
+</svg>
