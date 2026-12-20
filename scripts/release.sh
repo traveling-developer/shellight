@@ -39,7 +39,9 @@ echo "==> $out/notes.md"
 ## Install
 
 shellight needs macOS 27 on Apple silicon and an installed and configured
-`openshell` CLI.
+`openshell` CLI 0.1.12; it warns at start if another version is installed.
+"Open shell" needs Ghostty 1.3 or later; the first time, macOS asks to let
+shellight control Ghostty.
 
 1. Download the DMG below, open it and drag `shellight.app` onto
    `Applications`.

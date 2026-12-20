@@ -72,7 +72,7 @@ built app.
   checksums in `.devcontainer/Dockerfile` and `GATEWAY_IMAGE` (with digest) in
   `scripts/test-gateway.sh` move together; then `down`, `up`, `propose`. `up`
   refuses a gateway container from another image. The required CLI version
-  ("openshell CLI 0.1.x or newer") moves with them: README, `site/index.html`
+  ("openshell CLI 0.1.x") moves with them: README, `site/index.html`
   (visible text and JSON-LD) and `site/llms.txt`
 
 Host check: the user quits the running shellight, double-clicks
